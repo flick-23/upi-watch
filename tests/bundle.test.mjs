@@ -283,6 +283,10 @@ test('dist/Code.gs runs quota-safely in Apps Script VM, neutralizes formula inje
   assert.ok(fs.existsSync(CODE_GS_PATH), 'dist/Code.gs must exist after build');
   const codeGs = fs.readFileSync(CODE_GS_PATH, 'utf8');
 
+  // UX guard: `setup` MUST be the very first top-level function so Apps Script defaults the Run dropdown to `setup`!
+  const firstFn = codeGs.match(/^function\s+([A-Za-z0-9_]+)\s*\(/m);
+  assert.equal(firstFn && firstFn[1], 'setup', 'setup() must be the first function in dist/Code.gs');
+
   const todayIST = core.toISTDateString(new Date());
   const seedEmails = core.getDemoEmails(todayIST).concat([
     {

@@ -150,47 +150,8 @@ var CLAIM_HEADERS = [
 ];
 
 /* ============================================================================
- * MENU, EDIT HOOK & ONE-CLICK SETUP
+ * ONE-CLICK SETUP (First function so Apps Script defaults the Run dropdown to `setup`!)
  * ==========================================================================*/
-
-function onOpen() {
-  try {
-    SpreadsheetApp.getUi()
-      .createMenu('UPI Watch')
-      .addItem('Sync Gmail Now', 'syncUpiAlerts')
-      .addItem('Recalculate RBI Claims & Draft Emails', 'reconcileAndDraftClaims')
-      .addItem('Send Daily Digest Email Now', 'sendDailyDigest')
-      .addSeparator()
-      .addItem('Run Diagnostics / Health Check', 'runDiagnostics')
-      .addItem('Send Test Push Notification', 'sendTestPush')
-      .addItem('Run First-Time Setup & Install Triggers', 'setup')
-      .addSeparator()
-      .addItem('Load Safe Demo Data (for testing / video)', 'seedDemoData')
-      .addItem('Clear Demo Data', 'clearDemoData')
-      .addItem('Pause / Remove Background Triggers', 'uninstallTriggers')
-      .addToUi();
-  } catch (err) {
-    Logger.log('onOpen skipped (standalone context): ' + err);
-  }
-}
-
-function onEdit(e) {
-  try {
-    if (!e || !e.range) return;
-    var sheet = e.range.getSheet();
-    if (!sheet || sheet.getName() !== SHEETS.TRANSACTIONS) return;
-    var col = e.range.getColumn();
-    if (e.range.getRow() >= 2 && (col === 10 || col === 13)) {
-      e.source.toast(
-        'Saved! Click "UPI Watch → Recalculate RBI Claims" now, or wait for the next 5-min auto-sync.',
-        'UPI Watch',
-        5
-      );
-    }
-  } catch (err) {
-    // Simple trigger best-effort toast only
-  }
-}
 
 /**
  * Run this ONCE after pasting Code.gs into Apps Script.
@@ -237,6 +198,45 @@ function setup() {
     } catch (e) {
       // Non-UI invocation
     }
+  }
+}
+
+function onOpen() {
+  try {
+    SpreadsheetApp.getUi()
+      .createMenu('UPI Watch')
+      .addItem('Sync Gmail Now', 'syncUpiAlerts')
+      .addItem('Recalculate RBI Claims & Draft Emails', 'reconcileAndDraftClaims')
+      .addItem('Send Daily Digest Email Now', 'sendDailyDigest')
+      .addSeparator()
+      .addItem('Run Diagnostics / Health Check', 'runDiagnostics')
+      .addItem('Send Test Push Notification', 'sendTestPush')
+      .addItem('Run First-Time Setup & Install Triggers', 'setup')
+      .addSeparator()
+      .addItem('Load Safe Demo Data (for testing / video)', 'seedDemoData')
+      .addItem('Clear Demo Data', 'clearDemoData')
+      .addItem('Pause / Remove Background Triggers', 'uninstallTriggers')
+      .addToUi();
+  } catch (err) {
+    Logger.log('onOpen skipped (standalone context): ' + err);
+  }
+}
+
+function onEdit(e) {
+  try {
+    if (!e || !e.range) return;
+    var sheet = e.range.getSheet();
+    if (!sheet || sheet.getName() !== SHEETS.TRANSACTIONS) return;
+    var col = e.range.getColumn();
+    if (e.range.getRow() >= 2 && (col === 10 || col === 13)) {
+      e.source.toast(
+        'Saved! Click "UPI Watch → Recalculate RBI Claims" now, or wait for the next 5-min auto-sync.',
+        'UPI Watch',
+        5
+      );
+    }
+  } catch (err) {
+    // Simple trigger best-effort toast only
   }
 }
 
