@@ -9,19 +9,54 @@
   <meta property="og:type" content="website" />
   <meta property="og:title" content="UPI Watch — Sub-₹500 Gmail Tracker & RBI ₹100/Day Claim Script" />
   <meta property="og:description" content="SMS stopped under ₹500. Bank emails didn't. Free 90-second Gmail script to catch every sub-₹500 UPI debit and auto-draft ₹100/day RBI claims (RBI/DPSS/2026-27/484)." />
-  <meta property="og:image" content="./og-card.png" />
+  <meta property="og:url" content="https://flick-23.github.io/upi-watch/" />
+  <meta property="og:image" content="https://flick-23.github.io/upi-watch/og-card.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:creator" content="@flick__23" />
   <meta name="twitter:title" content="UPI Watch — Sub-₹500 Gmail Tracker & RBI ₹100/Day Script" />
   <meta name="twitter:description" content="100% self-hosted Gmail script for HDFC/ICICI/SBI/Axis/Kotak UPI emails + RBI ₹100/day delayed failed-UPI claims." />
-  <meta name="twitter:image" content="./og-card.png" />
+  <meta name="twitter:image" content="https://flick-23.github.io/upi-watch/og-card.png" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; base-uri 'self'; form-action 'none'" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
-<body>
-  <div class="wrap">
+<body class="gate-locked">
+  <!-- Tweet-Link Attribution Gate Overlay -->
+  <div class="gate-overlay" id="tweetGate" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
+    <div class="gate-card">
+      <div class="gate-top">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">₹</span>
+          <span>UPI Watch</span>
+        </div>
+        <span class="pill pill-crimson"><span class="dot"></span> Free Tool · by @flick__23</span>
+      </div>
+      <h2 class="gate-title" id="gateTitle">Paste the tweet link to <em>unlock</em>.</h2>
+      <p class="gate-sub">
+        Drop the X (Twitter) post URL where you found UPI Watch to open the live sub-₹500 simulator, RBI ₹100/day claim calculator, and 90-second Gmail script.
+      </p>
+      <div class="gate-form">
+        <label for="gateUrlInput">X / Twitter Post URL</label>
+        <input
+          type="url"
+          id="gateUrlInput"
+          placeholder="https://x.com/flick__23/status/2137538573377360314"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <p class="gate-error hidden" id="gateError" role="alert"></p>
+        <button class="btn gate-submit" id="gateUnlockBtn" type="button">Unlock UPI Watch &rarr;</button>
+      </div>
+      <div class="gate-meta">
+        <span>Unlocks permanently on this device · 100% local in your browser</span>
+        <a href="https://x.com/flick__23/status/2137538573377360314" target="_blank" rel="noopener noreferrer">Open original post on X &nearr;</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="wrap" id="appRoot">
     <header class="topbar">
       <div class="brand">
         <span class="brand-mark" aria-hidden="true">₹</span>
@@ -31,6 +66,7 @@
         <span class="pill pill-crimson" id="hdfcCountdownPill"><span class="dot"></span> HDFC &le;₹500 SMS cutoff: Jan 1, 2027</span>
         <span class="pill pill-emerald"><span class="dot"></span> 100% Local · Zero Servers</span>
         <span class="pill">RBI/DPSS/2026-27/484</span>
+        <button class="pill pill-btn hidden" id="gateSourceBadge" type="button" title="Click to re-lock gate for demo"></button>
       </div>
     </header>
 

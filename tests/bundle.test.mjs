@@ -339,3 +339,35 @@ test('dist/Code.gs runs quota-safely in Apps Script VM, neutralizes formula inje
   assert.equal(state.sentEmails.length, 1);
   assert.match(state.sentEmails[0].opts.htmlBody, /RBI\/DPSS\/2026-27\/484/);
 });
+
+test('web/app.js syntax is valid and Tweet-Link gate validates X/Twitter URLs strictly', () => {
+  const appPath = path.resolve(__dirname, '..', 'web', 'app.js');
+  const appCode = fs.readFileSync(appPath, 'utf8');
+  // Syntax check
+  new Function(appCode);
+
+  // Extract and test parseTweetUrl logic cleanly
+  const match = appCode.match(/function parseTweetUrl\(raw\)\s*\{[\s\S]*?\n  \}/);
+  assert.ok(match, 'parseTweetUrl helper must exist in web/app.js');
+  const parseTweetUrl = new Function('return (' + match[0] + ')')();
+
+  assert.deepEqual(
+    parseTweetUrl('https://x.com/flick__23/status/2137538573377360314?M5=1SdnLqoXgjWPimjm7DY&s=20'),
+    {
+      author: 'flick__23',
+      statusId: '2137538573377360314',
+      canonicalUrl: 'https://x.com/flick__23/status/2137538573377360314'
+    }
+  );
+  assert.deepEqual(
+    parseTweetUrl('twitter.com/someuser/status/1890123456789012345'),
+    {
+      author: 'someuser',
+      statusId: '1890123456789012345',
+      canonicalUrl: 'https://x.com/someuser/status/1890123456789012345'
+    }
+  );
+  assert.equal(parseTweetUrl('https://google.com/flick__23/status/2137538573377360314'), null);
+  assert.equal(parseTweetUrl('https://x.com/flick__23/status/12345'), null);
+  assert.equal(parseTweetUrl('not a link'), null);
+});

@@ -1,5 +1,7 @@
 # UPI Watch (`v1.1.0`)
 
+**Live Playground & 90-Sec Installer:** https://flick-23.github.io/upi-watch/
+
 **HDFC Bank (Jan 1, 2027)** and **ICICI Bank (Jan 7, 2027)** stop sending SMS alerts for UPI payments of **₹500 or less**.
 
 Two facts most people miss:

@@ -4,6 +4,147 @@
   const Core = window.UpiWatchCore;
   const TODAY_IST = Core.toISTDateString(new Date());
 
+  /* ------------------------------------------------------------------
+   * TWEET-LINK ATTRIBUTION GATE
+   * Set `enabled: false` to disable, or `allowedAuthors: ['flick__23']`
+   * to restrict strictly to your own handle's tweets.
+   * ----------------------------------------------------------------*/
+  const GATE_CONFIG = {
+    enabled: true,
+    storageKey: 'upi_watch_unlocked_tweet_v1',
+    allowedAuthors: [], // empty = any valid x.com/<user>/status/<id> link (including quote-tweets/reposts)
+    originalPostUrl: 'https://x.com/flick__23/status/2137538573377360314'
+  };
+
+  function parseTweetUrl(raw) {
+    const cleaned = String(raw || '').trim();
+    if (!cleaned) return null;
+    const candidate = /^https?:\/\//i.test(cleaned) ? cleaned : 'https://' + cleaned;
+    try {
+      const u = new URL(candidate);
+      const host = u.hostname.toLowerCase().replace(/^www\./, '').replace(/^mobile\./, '');
+      if (host !== 'x.com' && host !== 'twitter.com') return null;
+      const m = /^\/([A-Za-z0-9_]{1,15})\/status(?:es)?\/(\d{15,22})(?:\/|$)/i.exec(u.pathname);
+      if (!m) return null;
+      return {
+        author: m[1],
+        statusId: m[2],
+        canonicalUrl: 'https://x.com/' + m[1] + '/status/' + m[2]
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function initTweetGate() {
+    const overlay = document.getElementById('tweetGate');
+    const input = document.getElementById('gateUrlInput');
+    const errorEl = document.getElementById('gateError');
+    const unlockBtn = document.getElementById('gateUnlockBtn');
+    const sourceBadge = document.getElementById('gateSourceBadge');
+
+    if (!overlay || !GATE_CONFIG.enabled) {
+      document.body.classList.remove('gate-locked');
+      if (overlay) overlay.classList.add('hidden');
+      return;
+    }
+
+    function unlock(meta, silent) {
+      document.body.classList.remove('gate-locked');
+      overlay.classList.add('hidden');
+      try {
+        localStorage.setItem(GATE_CONFIG.storageKey, JSON.stringify(meta));
+      } catch (e) {}
+      if (sourceBadge && meta && meta.author) {
+        sourceBadge.textContent = 'Unlocked via @' + meta.author;
+        sourceBadge.classList.remove('hidden');
+      }
+      if (!silent) {
+        showToast('Unlocked! Welcome to UPI Watch');
+      }
+    }
+
+    function lock() {
+      try {
+        localStorage.removeItem(GATE_CONFIG.storageKey);
+      } catch (e) {}
+      if (sourceBadge) sourceBadge.classList.add('hidden');
+      errorEl.classList.add('hidden');
+      input.value = '';
+      document.body.classList.add('gate-locked');
+      overlay.classList.remove('hidden');
+      input.focus();
+    }
+
+    if (sourceBadge) {
+      sourceBadge.addEventListener('click', lock);
+    }
+
+    // Check URL parameter (?tweet=... or ?unlock=demo) or saved localStorage unlock
+    const params = new URLSearchParams(window.location.search);
+    const paramTweet = params.get('tweet');
+    if (paramTweet) {
+      const parsedParam = parseTweetUrl(paramTweet);
+      if (parsedParam) {
+        unlock(parsedParam, true);
+        return;
+      }
+    }
+    if (params.get('unlock') === 'demo') {
+      unlock({ author: 'flick__23', statusId: 'demo', canonicalUrl: GATE_CONFIG.originalPostUrl }, true);
+      return;
+    }
+
+    try {
+      const saved = localStorage.getItem(GATE_CONFIG.storageKey);
+      if (saved) {
+        const parsedSaved = JSON.parse(saved);
+        if (parsedSaved && parsedSaved.statusId) {
+          unlock(parsedSaved, true);
+          return;
+        }
+      }
+    } catch (e) {}
+
+    function attemptUnlock() {
+      const parsed = parseTweetUrl(input.value);
+      if (!parsed) {
+        errorEl.textContent =
+          'Please paste a valid X / Twitter post link (example: https://x.com/flick__23/status/2137538573377360314).';
+        errorEl.classList.remove('hidden');
+        input.focus();
+        return;
+      }
+      if (
+        GATE_CONFIG.allowedAuthors.length &&
+        !GATE_CONFIG.allowedAuthors.some(function (a) {
+          return a.toLowerCase() === parsed.author.toLowerCase();
+        })
+      ) {
+        errorEl.textContent = 'Please paste a post link from @' + GATE_CONFIG.allowedAuthors[0] + '.';
+        errorEl.classList.remove('hidden');
+        return;
+      }
+      errorEl.classList.add('hidden');
+      unlock(parsed, false);
+    }
+
+    unlockBtn.addEventListener('click', attemptUnlock);
+    input.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        attemptUnlock();
+      }
+    });
+    input.addEventListener('input', function () {
+      if (!errorEl.classList.contains('hidden')) {
+        errorEl.classList.add('hidden');
+      }
+    });
+  }
+
+  initTweetGate();
+
   const EMAIL_PRESETS = {
     hdfcClassic: {
       from: 'HDFC Bank InstaAlerts <alerts@hdfcbank.net>',
