@@ -24,8 +24,8 @@ const server = http.createServer((req, res) => {
   const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
   const fullPath = path.resolve(WEB_DIR, rel);
 
-  // Prevent directory traversal outside web/
-  if (!fullPath.startsWith(WEB_DIR)) {
+  // Prevent both directory traversal AND sibling prefix bypasses (e.g. ../web-backup)
+  if (fullPath !== WEB_DIR && !fullPath.startsWith(WEB_DIR + path.sep)) {
     res.writeHead(403);
     res.end('Forbidden');
     return;

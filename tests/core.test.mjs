@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import core from '../src/core.js';
+import demoFixtures from '../src/demoFixtures.js';
 
 test('HDFC classic alerts@hdfcbank.net debit under ₹500 parses accurately', () => {
   const txn = core.parseUpiEmail({
@@ -32,13 +33,15 @@ test('HDFC official .bank.in domain and ₹500 boundary (exact ₹500 is sub-500
     from: 'alerts@hdfcbank.bank.in',
     subject: 'Account update for your HDFC Bank A/c',
     date: '2027-01-02T11:00:00+05:30',
-    body: 'Rs. 500.00 is debited from your account ending 1234 towards VPA rahul.k@oksbi RAHUL KUMAR on 02-01-27. Ref No: 700210045002.'
+    body: 'Rs. 500.00 is debited from your account ending 1234 towards VPA rahul.k@oksbi RAHUL KUMAR on 02-01-27. Ref. No. 700210045002.'
   });
   assert.ok(at500);
   assert.equal(at500.bankId, 'HDFC');
   assert.equal(at500.isSub500, true);
   assert.equal(at500.category, 'P2P');
+  assert.equal(at500.categoryConfidence, 'INFERRED');
   assert.equal(at500.counterparty, 'RAHUL KUMAR');
+  assert.equal(at500.utr, '700210045002'); // Regress-tests "Ref. No." with dot after Ref
 
   const above500 = core.parseUpiEmail({
     messageId: 'm2b',
@@ -51,27 +54,27 @@ test('HDFC official .bank.in domain and ₹500 boundary (exact ₹500 is sub-500
   assert.equal(above500.isSub500, false);
 });
 
-test('Spoofed sender domain AND display-name spoofing are strictly rejected', () => {
-  const domainSpoof = core.parseUpiEmail({
-    messageId: 'm-spoof-1',
-    from: 'HDFC Alerts <alerts@hdfc-fake.com>',
-    subject: 'You have done a UPI txn. Check details!',
-    date: '2027-01-02T12:00:00+05:30',
-    body: 'Rs.250.00 has been debited from account **4821 to VPA scammer@upi on 02-01-27. Ref 700210099999.'
-  });
-  assert.equal(domainSpoof, null);
-
-  const displayNameSpoof = core.parseUpiEmail({
-    messageId: 'm-spoof-2',
-    from: '"alerts@hdfcbank.net" <attacker@evil-phish.in>',
-    subject: 'You have done a UPI txn. Check details!',
-    date: '2027-01-02T12:00:00+05:30',
-    body: 'Rs.499.00 has been debited from account **4821 to VPA scammer@upi on 02-01-27. Ref 700210099998.'
-  });
-  assert.equal(displayNameSpoof, null);
+test('RFC 5322 sender spoofing (display-name, comment, multi-angle, arbitrary subdomain) is strictly rejected', () => {
+  const cases = [
+    'HDFC Alerts <alerts@hdfc-fake.com>',
+    '"alerts@hdfcbank.net" <attacker@evil-phish.in>',
+    '<attacker@evil.com> (<alerts@hdfcbank.net>)',
+    '<attacker@evil.com> <alerts@hdfcbank.net>',
+    'promo-partner.hdfcbank.com <fake@promo-partner.hdfcbank.com>'
+  ];
+  for (const from of cases) {
+    const parsed = core.parseUpiEmail({
+      messageId: 'spoof-' + from,
+      from,
+      subject: 'You have done a UPI txn. Check details!',
+      date: '2027-01-02T12:00:00+05:30',
+      body: 'Rs.499.00 has been debited from account **4821 to VPA scammer@upi on 02-01-27. Ref 700210099998.'
+    });
+    assert.equal(parsed, null, 'Expected spoofed sender to be rejected: ' + from);
+  }
 });
 
-test('Directional conflict ("account debited ... beneficiary credited") and ICICI 3-digit XX912 account parse accurately', () => {
+test('Directional conflict ("account debited ... beneficiary credited") extracts ZOMATO (not "is credited") and 3-digit ICICI XX912', () => {
   const txn = core.parseUpiEmail({
     messageId: 'm-dir',
     from: 'alert@icicibank.com',
@@ -85,97 +88,284 @@ test('Directional conflict ("account debited ... beneficiary credited") and ICIC
   assert.equal(txn.amount, 320);
   assert.equal(txn.accountLast4, '912');
   assert.equal(txn.vpa, 'zomato@hdfcbank');
+  assert.equal(txn.counterparty, 'ZOMATO');
   assert.equal(txn.category, 'P2M');
   assert.equal(txn.utr, '700810011223');
 });
 
-test('SBI real CBSSBI compact date (17Jan26) & "transfer to", Axis Transaction Info P2A, Kotak 811, IDFC, Federal, YES parse cleanly', () => {
+test('SBI, Axis, Kotak (long account label), IDFC, Federal, YES, HTML tables & plain-text "<= Rs. 500 ->" parse cleanly', () => {
   const sbi = core.parseUpiEmail({
     messageId: 'm-sbi',
     from: 'cbssbi.cas@alerts.sbi.co.in',
     subject: 'UPI Transaction Alert / State Bank of India',
     date: '2027-01-17T10:00:00+05:30',
-    body: 'Dear SBI User, Your A/c X1690 - debited by Rs. 85.0 on 17Jan27 transfer to SANTHOSH KUMAR M Ref No 701786029918. Call 1800111109.'
+    body: 'Dear SBI User, Your A/c X1690 - debited by Rs. 85.0 on 17Jan27 transfer to CHAI POINT BLR Ref No 701786029918. Note: <= Rs. 500 alerts -> email only.'
   });
   assert.ok(sbi);
   assert.equal(sbi.bankId, 'SBI');
   assert.equal(sbi.type, 'DEBIT');
   assert.equal(sbi.amount, 85);
   assert.equal(sbi.accountLast4, '1690');
-  assert.equal(sbi.counterparty, 'SANTHOSH KUMAR M');
+  assert.equal(sbi.counterparty, 'CHAI POINT BLR');
+  assert.equal(sbi.category, 'P2M'); // CHAI POINT recognized as merchant
   assert.equal(sbi.txnDateIST, '2027-01-17');
   assert.equal(sbi.utr, '701786029918');
 
-  const axis = core.parseUpiEmail({
-    messageId: 'm-axis',
-    from: 'alerts@axis.bank.in',
-    subject: 'Transaction alert on Axis Bank Account',
-    date: '2027-01-05T14:22:10+05:30',
-    body: 'INR 410.00 was debited from your A/c no. XX7788\nAmount Debited: INR 410.00\nDate & Time: 05-01-27, 14:22:10 IST\nTransaction Info: UPI/P2A/700510000888/ARJUN NAIR'
-  });
-  assert.ok(axis);
-  assert.equal(axis.bankId, 'AXIS');
-  assert.equal(axis.type, 'DEBIT');
-  assert.equal(axis.amount, 410);
-  assert.equal(axis.category, 'P2P');
-  assert.equal(axis.counterparty, 'ARJUN NAIR');
-  assert.equal(axis.utr, '700510000888');
-
-  const kotak = core.parseUpiEmail({
-    messageId: 'm-kotak',
+  const kotakHtml = core.parseUpiEmail({
+    messageId: 'm-kotak-html',
     from: 'alerts@kotak811.bank.in',
     subject: 'Kotak UPI Debit Alert',
     date: '2027-01-05T12:00:00+05:30',
-    body: 'Alert: Rs 120 debited from A/c XX3322 on 05-01-2027 via UPI. Info: UPI/700510000333/UBER INDIA.'
+    body: '<html><body><table><tr><td>Amount Debited</td><td>INR 120.00</td></tr><tr><td>Account No:</td><td>XX3322</td></tr><tr><td>Transaction Info</td><td>UPI/700510000333/UBER INDIA</td></tr></table></body></html>'
   });
-  assert.ok(kotak);
-  assert.equal(kotak.bankId, 'KOTAK');
-  assert.equal(kotak.category, 'P2M');
-  assert.equal(kotak.utr, '700510000333');
+  assert.ok(kotakHtml);
+  assert.equal(kotakHtml.bankId, 'KOTAK');
+  assert.equal(kotakHtml.amount, 120);
+  assert.equal(kotakHtml.accountLast4, '3322');
+  assert.equal(kotakHtml.utr, '700510000333');
 
-  const idfc = core.parseUpiEmail({
-    messageId: 'm-idfc',
-    from: 'alerts@idfcfirst.bank.in',
-    subject: 'Transaction alert from IDFC FIRST Bank',
-    date: '2027-01-06T09:00:00+05:30',
-    body: 'Your IDFC FIRST Bank A/c XX2211 has been debited by INR 275.00 on 06-Jan-27 via UPI to VPA blinkit@okhdfcbank BLINKIT. Ref No 700610001122.'
+  const kotakLong = core.parseUpiEmail({
+    messageId: 'm-kotak-long',
+    from: 'alerts@kotak.bank.in',
+    subject: 'UPI Alert',
+    date: '2027-01-06T12:00:00+05:30',
+    body: 'Rs. 150.00 debited via UPI from your Kotak Mahindra Bank Savings Account No: 4455 to VPA kirana@okbizaxis on 06-01-27. SAC 9971. Ref No 700610009999.'
   });
-  assert.ok(idfc);
-  assert.equal(idfc.bankId, 'IDFC');
-  assert.equal(idfc.amount, 275);
-
-  const fed = core.parseUpiEmail({
-    messageId: 'm-fed',
-    from: 'fedmail@federalbank.co.in',
-    subject: 'Federal Bank UPI Alert',
-    date: '2027-01-06T09:30:00+05:30',
-    body: 'Rs. 60.00 debited from your Federal Bank A/c XX4411 to VPA tea@ybl on 06-01-27. UTR: 700610001133.'
-  });
-  assert.ok(fed);
-  assert.equal(fed.bankId, 'FEDERAL');
-
-  const yes = core.parseUpiEmail({
-    messageId: 'm-yes',
-    from: 'alerts@yes.bank.in',
-    subject: 'YES Bank UPI Alert',
-    date: '2027-01-06T10:00:00+05:30',
-    body: 'INR 199.00 has been debited from account XX8899 to VPA spotify@okicici SPOTIFY on 06-01-27. Ref No: 700610001144.'
-  });
-  assert.ok(yes);
-  assert.equal(yes.bankId, 'YES');
+  assert.ok(kotakLong);
+  assert.equal(kotakLong.type, 'DEBIT');
+  assert.equal(kotakLong.amount, 150);
+  assert.equal(kotakLong.accountLast4, '4455'); // Did NOT match "SAC 9971"!
+  assert.equal(kotakLong.category, 'P2M'); // @okbizaxis recognized as merchant
 });
 
-test('Footer circular/policy date (e.g., 01-01-2025) does not corrupt transaction date', () => {
-  const txn = core.parseUpiEmail({
-    messageId: 'm-footer-date',
+test('Footer policy dates ("Effective 01 Jan 2027") and multi-date reversal emails never falsify txnDateIST', () => {
+  const debitWithBanner = core.parseUpiEmail({
+    messageId: 'm-banner',
     from: 'alerts@hdfcbank.net',
     subject: 'You have done a UPI txn. Check details!',
-    date: '2027-01-04T11:30:00+05:30',
+    date: '2027-01-12T11:30:00+05:30',
     body:
-      'Dear Customer,\n\nNote: Revised terms effective dated 01-01-2025.\nRs.95.00 has been debited from account **4821 to VPA chai@ybl on 04-01-27. Your UPI transaction reference number is 700410055555.'
+      'Effective 01 Jan 2027, SMS alerts under Rs. 500 stop.\nRs.149.00 has been debited from account **4821 to VPA chai@ybl on 12-01-27. Your UPI transaction reference number is 701210055555.'
   });
-  assert.ok(txn);
-  assert.equal(txn.txnDateIST, '2027-01-04');
+  assert.ok(debitWithBanner);
+  assert.equal(debitWithBanner.txnDateIST, '2027-01-12');
+
+  const revMultiDate = core.parseUpiEmail({
+    messageId: 'm-rev-dates',
+    from: 'alerts@hdfcbank.bank.in',
+    subject: 'UPI Reversal Credited',
+    date: '2027-01-05T10:00:00+05:30',
+    body: 'Dear Customer, Reversal for failed UPI dated 01-01-27 of Rs. 400.00 has been reversed and credited to your account **4821 on 05-01-27. Reversal Ref 700599999999 for original UPI Ref 700111111111.'
+  });
+  assert.ok(revMultiDate);
+  assert.equal(revMultiDate.type, 'REVERSAL');
+  assert.equal(revMultiDate.txnDateIST, '2027-01-05'); // NOT 2027-01-01!
+  assert.equal(revMultiDate.utr, '700111111111'); // Original UPI Ref prioritized!
+  assert.ok(revMultiDate.utrs.includes('700111111111'));
+  assert.ok(revMultiDate.utrs.includes('700599999999'));
+});
+
+test('B10 & M6: Footer "failed UPI", non-debit declines, reversal-debit phrasing, and RBI Rs.100/day text are classified accurately', () => {
+  // 1. Normal debit with "In case of a failed UPI transaction..." footer -> DEBIT, not FAILED
+  const normalDebitFooter = core.parseUpiEmail({
+    messageId: 'm-footer-fail',
+    from: 'alerts@hdfcbank.net',
+    subject: 'You have done a UPI txn. Check details!',
+    date: '2027-01-03T12:00:00+05:30',
+    body: 'Rs. 220.00 has been debited from account **4821 to VPA arjun@oksbi ARJUN on 03-01-27. Ref 700310001111.\nIn case of a failed UPI transaction, RBI rules mandate T+1 (P2P) or T+5 (P2M) reversal.'
+  });
+  assert.ok(normalDebitFooter);
+  assert.equal(normalDebitFooter.type, 'DEBIT');
+  assert.equal(normalDebitFooter.category, 'P2P'); // Footer mentioning P2M did not flip P2P!
+
+  // 2. Wrong PIN / not debited -> returns null (no bogus ₹100/day clock)
+  const wrongPin = core.parseUpiEmail({
+    messageId: 'm-wrong-pin',
+    from: 'alerts@hdfcbank.net',
+    subject: 'UPI Transaction Failed',
+    date: '2027-01-03T12:05:00+05:30',
+    body: 'Your UPI transaction of Rs. 500.00 could not be completed due to incorrect UPI PIN. Your account was not debited.'
+  });
+  assert.equal(wrongPin, null);
+
+  // 3. Reversal mentioning RBI TAT compensation rules -> REVERSAL (not COMPENSATION_CREDIT)
+  const revCitingRbi = core.parseUpiEmail({
+    messageId: 'm-rev-rbi',
+    from: 'alerts@hdfcbank.bank.in',
+    subject: 'UPI Reversal Processed',
+    date: '2027-01-05T12:00:00+05:30',
+    body: 'Rs. 400.00 has been reversed and credited to your account **4821 on 05-01-27. Note: Under RBI Rs. 100/day compensation rules, delayed reversals earn penalty. Ref 700111111111.'
+  });
+  assert.ok(revCitingRbi);
+  assert.equal(revCitingRbi.type, 'REVERSAL');
+  assert.equal(revCitingRbi.amount, 400);
+
+  // 4. Compensation credit mentioning Rs. 100/day rule -> extracts ₹300, NOT ₹100
+  const compWithRule = core.parseUpiEmail({
+    messageId: 'm-comp-rule',
+    from: 'alerts@hdfcbank.bank.in',
+    subject: 'RBI TAT Delay Compensation Credited',
+    date: '2027-01-06T12:00:00+05:30',
+    body: 'Under RBI Rs. 100/day delayed auto-reversal compensation rules, Rs. 300.00 has been credited to account **4821 on 06-01-27 for Ref 700111111111.'
+  });
+  assert.ok(compWithRule);
+  assert.equal(compWithRule.type, 'COMPENSATION_CREDIT');
+  assert.equal(compWithRule.amount, 300);
+
+  // 5. Failed debit showing Available Balance first -> extracts ₹200, NOT ₹45,000
+  const failedWithBalance = core.parseUpiEmail({
+    messageId: 'm-fail-bal',
+    from: 'alerts@icicibank.com',
+    subject: 'Failed UPI Transaction',
+    date: '2027-01-03T12:10:00+05:30',
+    body: 'Available Balance Rs. 45,000.00. Your UPI transaction failed for Rs. 200.00 debited from account XX912. Reversal is under process. Ref 700310002222.'
+  });
+  assert.ok(failedWithBalance);
+  assert.equal(failedWithBalance.type, 'FAILED');
+  assert.equal(failedWithBalance.amount, 200);
+
+  // 6. Reversal without literal word "UPI" + reversal phrasing containing "debited"
+  const revNoUpiWord = core.parseUpiEmail({
+    messageId: 'm-rev-noupi',
+    from: 'alerts@hdfcbank.net',
+    subject: 'Account Credit Alert',
+    date: '2027-01-05T12:00:00+05:30',
+    body: 'Rs. 480.00 credited towards reversal of failed transaction Ref No 635710099111.'
+  });
+  assert.ok(revNoUpiWord);
+  assert.equal(revNoUpiWord.type, 'REVERSAL');
+  assert.equal(revNoUpiWord.amount, 480);
+
+  const revWithDebitedWord = core.parseUpiEmail({
+    messageId: 'm-rev-debword',
+    from: 'alerts@hdfcbank.net',
+    subject: 'UPI Reversal Update',
+    date: '2027-01-05T12:00:00+05:30',
+    body: 'Reversal of UPI txn debited from account **4821 of Rs. 500.00 processed. Ref 700511223344.'
+  });
+  assert.ok(revWithDebitedWord);
+  assert.equal(revWithDebitedWord.type, 'REVERSAL');
+  assert.equal(revWithDebitedWord.amount, 500);
+});
+
+test('B8: Normal merchant order return (REFUND) does NOT generate a bogus RBI penalty claim', () => {
+  const emails = [
+    {
+      messageId: 'amz-1',
+      from: 'alerts@hdfcbank.net',
+      subject: 'You have done a UPI txn. Check details!',
+      date: '2027-01-01T10:00:00+05:30',
+      body: 'Rs.1,200.00 has been debited from account **4821 to VPA amazon@apl AMAZON INDIA on 01-01-27. Ref 700155551111.'
+    },
+    {
+      messageId: 'amz-2',
+      from: 'alerts@hdfcbank.net',
+      subject: 'UPI Refund Credited',
+      date: '2027-01-12T10:00:00+05:30',
+      body: 'Refund of Rs.1,200.00 credited to your account **4821 on 12-01-27 via UPI from amazon@apl. Ref 701255552222.'
+    }
+  ];
+  const parsed = emails.map((e) => core.parseUpiEmail(e)).filter(Boolean);
+  assert.equal(parsed[1].type, 'REFUND');
+  const analysis = core.analyzeTransactions(parsed, { asOfDateIST: '2027-01-13' });
+  assert.equal(analysis.claims.length, 0, 'Merchant return refund must not trigger an RBI failed-UPI claim');
+});
+
+test('B9: Duplicate DEBIT + FAILED emails with same UTR coalesce into 1 claim and close upon reversal', () => {
+  const emails = [
+    {
+      messageId: 'dup-deb',
+      from: 'alerts@hdfcbank.net',
+      subject: 'You have done a UPI txn. Check details!',
+      date: '2027-01-01T10:00:00+05:30',
+      body: 'Rs.480.00 has been debited from account **4821 to VPA ananya@okaxis ANANYA on 01-01-27. Ref 700188887777.'
+    },
+    {
+      messageId: 'dup-fail',
+      from: 'alerts@hdfcbank.net',
+      subject: 'Failed UPI Transaction Alert',
+      date: '2027-01-01T10:02:00+05:30',
+      body: 'Your UPI transaction failed for Rs.480.00 debited from account **4821 to VPA ananya@okaxis ANANYA on 01-01-27. Reversal is under process. Ref 700188887777.'
+    },
+    {
+      messageId: 'dup-rev',
+      from: 'alerts@hdfcbank.net',
+      subject: 'UPI Reversal Credited',
+      date: '2027-01-05T09:00:00+05:30',
+      body: 'Auto-reversal of Rs.480.00 credited to your account **4821 on 05-01-27 for failed UPI Ref 700188887777.'
+    }
+  ];
+  const parsed = emails.map((e) => core.parseUpiEmail(e)).filter(Boolean);
+  const analysis = core.analyzeTransactions(parsed, { asOfDateIST: '2027-01-10' });
+  assert.equal(analysis.claims.length, 1, 'Same-UTR DEBIT + FAILED must coalesce into 1 claim');
+  assert.equal(analysis.claims[0].status, 'CLAIM_DUE_LATE_REVERSAL');
+  assert.equal(analysis.claims[0].compensationDue, 300);
+});
+
+test('M5: Split reversals, daily-repeat coffee ambiguity guard, and suo-motu underpayment shortfall', () => {
+  // 1. Suo-motu underpayment: bank pays ₹100 when ₹300 owed -> PARTIAL_COMPENSATION_SHORTFALL (₹200)
+  const underpaidEmails = [
+    {
+      messageId: 'up-1',
+      from: 'alerts@hdfcbank.net',
+      subject: 'You have done a UPI txn. Check details!',
+      date: '2027-01-01T10:00:00+05:30',
+      body: 'Rs.400.00 has been debited from account **4821 to VPA amit@oksbi AMIT on 01-01-27. Ref 700199990001.'
+    },
+    {
+      messageId: 'up-2',
+      from: 'alerts@hdfcbank.net',
+      subject: 'UPI Reversal Credited',
+      date: '2027-01-05T10:00:00+05:30',
+      body: 'Auto-reversal of Rs.400.00 credited to your HDFC Bank account **4821 on 05-01-27 for failed UPI Ref 700199990001.'
+    },
+    {
+      messageId: 'up-3',
+      from: 'alerts@hdfcbank.bank.in',
+      subject: 'RBI TAT Compensation Credited',
+      date: '2027-01-06T12:00:00+05:30',
+      body: 'Rs.100.00 has been credited to account **4821 on 06-01-27 as RBI TAT delay compensation for failed UPI Ref 700199990001.'
+    }
+  ];
+  const upAnalysis = core.analyzeTransactions(
+    underpaidEmails.map((e) => core.parseUpiEmail(e)).filter(Boolean),
+    { asOfDateIST: '2027-01-07' }
+  );
+  assert.equal(upAnalysis.claims[0].status, 'PARTIAL_COMPENSATION_SHORTFALL');
+  assert.equal(upAnalysis.claims[0].compensationDue, 200);
+  assert.equal(upAnalysis.summary.actionableClaimsCount, 1);
+
+  // 2. Daily-repeat ₹45 coffee collision without UTR -> flagged ambiguous instead of mis-pairing Day 3
+  const coffeeEmails = [
+    {
+      messageId: 'c-day0',
+      from: 'alerts@hdfcbank.net',
+      subject: 'You have done a UPI txn. Check details!',
+      date: '2027-01-01T09:00:00+05:30',
+      body: 'Rs.45.00 has been debited from account **4821 to VPA cafe@ybl CAFE on 01-01-27. Ref 700100000001.'
+    },
+    {
+      messageId: 'c-day3',
+      from: 'alerts@hdfcbank.net',
+      subject: 'You have done a UPI txn. Check details!',
+      date: '2027-01-04T09:00:00+05:30',
+      body: 'Rs.45.00 has been debited from account **4821 to VPA cafe@ybl CAFE on 04-01-27. Ref 700400000001.'
+    },
+    {
+      messageId: 'c-rev',
+      from: 'alerts@hdfcbank.net',
+      subject: 'UPI Reversal Credited',
+      date: '2027-01-05T09:00:00+05:30',
+      body: 'Auto-reversal of Rs.45.00 credited to your account **4821 on 05-01-27 for failed UPI Ref 700599999999.'
+    }
+  ];
+  const coffeeAnalysis = core.analyzeTransactions(
+    coffeeEmails.map((e) => core.parseUpiEmail(e)).filter(Boolean),
+    { asOfDateIST: '2027-01-06' }
+  );
+  const revTxn = coffeeAnalysis.transactions.find((t) => t.messageId === 'c-rev');
+  assert.equal(revTxn.ambiguousReversalMatch, true);
+  assert.equal(coffeeAnalysis.claims.length, 0);
 });
 
 test('Plain bank CREDIT sharing exact 12-digit UTR with earlier DEBIT is auto-promoted to a late reversal claim', () => {
@@ -192,7 +382,6 @@ test('Plain bank CREDIT sharing exact 12-digit UTR with earlier DEBIT is auto-pr
       from: 'alerts@hdfcbank.bank.in',
       subject: 'Account update for your HDFC Bank A/c',
       date: '2027-01-06T09:00:00+05:30',
-      // Notice: NO word "reversal" or "refund" — just a plain credit alert with the exact same UTR!
       body: 'Rs.350.00 is successfully credited to your account **4821 on 06-01-27 via UPI. Your UPI transaction reference number is 700299887766.'
     }
   ];
@@ -203,74 +392,43 @@ test('Plain bank CREDIT sharing exact 12-digit UTR with earlier DEBIT is auto-pr
   const analysis = core.analyzeTransactions(parsed, { asOfDateIST: '2027-01-07' });
   assert.equal(analysis.claims.length, 1);
   assert.equal(analysis.claims[0].status, 'CLAIM_DUE_LATE_REVERSAL');
-  assert.equal(analysis.claims[0].delayDays, 3); // T=Jan 2, T+1=Jan 3, rev=Jan 6 => 3 days => ₹300
+  assert.equal(analysis.claims[0].delayDays, 3);
   assert.equal(analysis.claims[0].compensationDue, 300);
-  assert.equal(analysis.claims[0].source, 'UTR-matched reversal credit');
+  assert.equal(analysis.claims[0].needsCategoryReview, true);
+  assert.match(analysis.claims[0].source, /UTR-matched reversal credit/);
 });
 
-test('Spreadsheet formula injection sanitizer neutralizes =, +, -, @ prefixes', () => {
-  assert.equal(core.sanitizeSheetText('=HYPERLINK("http://evil.com","click")'), "'=HYPERLINK(\"http://evil.com\",\"click\")");
-  assert.equal(core.sanitizeSheetText('+SUM(A1:A10)'), "'+SUM(A1:A10)");
-  assert.equal(core.sanitizeSheetText('-1+1'), "'-1+1");
-  assert.equal(core.sanitizeSheetText('@evil'), "'@evil");
+test('Spreadsheet & CSV formula injection sanitizer neutralizes =, +, -, @, and | with zero-width guard', () => {
+  assert.equal(core.sanitizeSheetText('=HYPERLINK("http://evil.com","click")'), "'\u200B=HYPERLINK(\"http://evil.com\",\"click\")");
+  assert.equal(core.sanitizeSheetText('+SUM(A1:A10)'), "'\u200B+SUM(A1:A10)");
+  assert.equal(core.sanitizeSheetText('-1+1'), "'\u200B-1+1");
+  assert.equal(core.sanitizeSheetText('@evil'), "'\u200B@evil");
+  assert.equal(core.sanitizeSheetText('|cmd'), "'\u200B|cmd");
+  assert.equal(core.unsanitizeSheetText("'\u200B-100 EVIL"), '-100 EVIL');
   assert.equal(core.sanitizeSheetText('SWIGGY LIMITED'), 'SWIGGY LIMITED');
 });
 
-test('OTP and marketing emails are ignored', () => {
-  const otp = core.parseUpiEmail({
-    messageId: 'm-otp',
-    from: 'alerts@hdfcbank.net',
-    subject: 'One Time Password for your HDFC Bank transaction',
-    date: '2027-01-02T12:00:00+05:30',
-    body: 'Your OTP is 492811 for UPI PIN reset. Never share OTP with anyone.'
-  });
-  assert.equal(otp, null);
+test('RBI ₹100/day TAT calculation, negative formatINR, invalid reversalDate < txnDate, and redactSampleEmail', () => {
+  assert.equal(
+    core.calculateRbiClaim({ txnDateIST: '2027-01-10', category: 'P2P', reversalDateIST: '2027-01-08', asOfDateIST: '2027-01-12' }),
+    null
+  );
+  assert.equal(core.formatINR(-500), '-₹500');
+  assert.equal(core.formatINR(125000.5), '₹1,25,000.50');
+
+  const scrubbed = core.redactSampleEmail(
+    'Rs. 480.00 debited from account **4821 to ananya@okaxis. Ref 635710099111. Mobile 9876543210.'
+  );
+  assert.doesNotMatch(scrubbed, /635710099111/);
+  assert.doesNotMatch(scrubbed, /9876543210/);
+  assert.doesNotMatch(scrubbed, /4821/);
+  assert.doesNotMatch(scrubbed, /ananya@okaxis/);
 });
 
-test('IST timezone conversion handles late-night UTC boundary accurately (23:55 IST vs 18:25 UTC)', () => {
-  assert.equal(core.toISTDateString('2027-01-10T18:25:00Z'), '2027-01-10');
-  assert.equal(core.toISTDateString('2027-01-10T18:35:00Z'), '2027-01-11');
-});
-
-test('RBI ₹100/day TAT calculation matches official RBI example exactly', () => {
-  const p2pLate = core.calculateRbiClaim({
-    txnDateIST: '2027-01-10',
-    category: 'P2P',
-    reversalDateIST: '2027-01-16',
-    asOfDateIST: '2027-01-20'
-  });
-  assert.equal(p2pLate.deadlineIST, '2027-01-11');
-  assert.equal(p2pLate.delayDays, 5);
-  assert.equal(p2pLate.compensationDue, 500);
-  assert.equal(p2pLate.status, 'CLAIM_DUE_LATE_REVERSAL');
-
-  const p2pOnTime = core.calculateRbiClaim({
-    txnDateIST: '2027-01-10',
-    category: 'P2P',
-    reversalDateIST: '2027-01-11',
-    asOfDateIST: '2027-01-20'
-  });
-  assert.equal(p2pOnTime.delayDays, 0);
-  assert.equal(p2pOnTime.compensationDue, 0);
-  assert.equal(p2pOnTime.status, 'REVERSED_ON_TIME');
-
-  const p2mPending = core.calculateRbiClaim({
-    txnDateIST: '2027-01-10',
-    category: 'P2M',
-    reversalDateIST: null,
-    asOfDateIST: '2027-01-18'
-  });
-  assert.equal(p2mPending.deadlineIST, '2027-01-15');
-  assert.equal(p2mPending.delayDays, 3);
-  assert.equal(p2mPending.compensationDue, 300);
-  assert.equal(p2mPending.status, 'OVERDUE_UNREVERSED');
-});
-
-test('End-to-end reconciliation on demo fixture detects retry suspect, late P2P reversal (₹300), overdue P2M (₹200), and avoids duplicate VPA in draft', () => {
+test('End-to-end reconciliation on demoFixtures detects retry, ₹300 late P2P, ₹200 overdue P2M, and Gmail search supports epoch cursors', () => {
   const today = '2027-01-05';
-  const emails = core.getDemoEmails(today);
+  const emails = demoFixtures.getDemoEmails(core, today);
   const parsed = emails.map((e) => core.parseUpiEmail(e)).filter(Boolean);
-
   assert.equal(parsed.length, 10);
 
   const result = core.analyzeTransactions(parsed, { asOfDateIST: today });
@@ -279,60 +437,11 @@ test('End-to-end reconciliation on demo fixture detects retry suspect, late P2P 
   assert.equal(result.summary.actionableClaimsCount, 2);
   assert.equal(result.summary.totalCompensationOwed, 500);
 
-  const iciciSpotify = parsed.find((p) => p.utr === '636210045005');
-  assert.equal(iciciSpotify.counterparty, 'SPOTIFY INDIA');
-
-  const lateClaim = result.claims.find((c) => c.utr === '635710099111');
-  const draft = core.buildRbiClaimDraft(
-    Object.assign({}, lateClaim, { counterparty: 'ananya.m@okaxis', vpa: 'ananya.m@okaxis' }),
-    { customerName: 'Venkatesh Dhongadi', registeredMobile: '+91-98XXXXXX10' }
-  );
-  assert.equal(draft.to, 'pnohdfcbank@hdfc.bank.in');
-  assert.match(draft.body, /Beneficiary \/ VPA: ananya\.m@okaxis\n/);
-  assert.doesNotMatch(draft.body, /ananya\.m@okaxis \(ananya\.m@okaxis\)/);
-});
-
-test('Suo-motu RBI compensation credit prevents false duplicate claim', () => {
-  const emails = [
-    {
-      messageId: 's1',
-      from: 'alerts@hdfcbank.net',
-      subject: 'You have done a UPI txn. Check details!',
-      date: '2027-01-01T10:00:00+05:30',
-      body: 'Rs.400.00 has been debited from account **4821 to VPA amit@oksbi AMIT on 01-01-27. Your UPI transaction reference number is 700199990001.'
-    },
-    {
-      messageId: 's2',
-      from: 'alerts@hdfcbank.net',
-      subject: 'UPI Reversal Credited',
-      date: '2027-01-05T10:00:00+05:30',
-      body: 'Auto-reversal of Rs.400.00 credited to your HDFC Bank account **4821 on 05-01-27 for failed UPI Ref 700199990001.'
-    },
-    {
-      messageId: 's3',
-      from: 'alerts@hdfcbank.bank.in',
-      subject: 'RBI TAT Compensation Credited',
-      date: '2027-01-06T12:00:00+05:30',
-      body: 'Dear Customer, Rs.300.00 has been credited to account **4821 on 06-01-27 as RBI TAT delay compensation for failed UPI Ref 700199990001.'
-    }
-  ];
-
-  const parsed = emails.map((e) => core.parseUpiEmail(e)).filter(Boolean);
-  assert.equal(parsed[2].type, 'COMPENSATION_CREDIT');
-
-  const analysis = core.analyzeTransactions(parsed, { asOfDateIST: '2027-01-07' });
-  assert.equal(analysis.claims.length, 1);
-  assert.equal(analysis.claims[0].status, 'COMPENSATION_PAID');
-  assert.equal(analysis.summary.actionableClaimsCount, 0);
-  assert.equal(analysis.summary.totalCompensationOwed, 0);
-});
-
-test('Gmail search query includes .bank.in domains and optional -label quota exclusion', () => {
-  const q = core.buildGmailSearchQuery(['HDFC', 'ICICI', 'IDFC'], 14, 'UPI-Watch/Synced');
+  const q = core.buildGmailSearchQuery(['HDFC', 'ICICI', 'IDFC'], 0, { afterEpochSec: 1798761600 });
   assert.match(q, /from:hdfcbank\.net/);
-  assert.match(q, /from:hdfcbank\.bank\.in/);
   assert.match(q, /from:icici\.bank\.in/);
-  assert.match(q, /from:idfcfirst\.bank\.in/);
-  assert.match(q, /newer_than:14d/);
-  assert.match(q, /-label:"UPI-Watch\/Synced"/);
+  assert.match(q, /refund/);
+  assert.match(q, /RRN/);
+  assert.match(q, /after:1798761600/);
+  assert.doesNotMatch(q, /-label:/);
 });

@@ -4,11 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>UPI Watch — Private Gmail Script for Sub-₹500 UPI Alerts &amp; RBI ₹100/Day Claims</title>
-  <meta name="description" content="HDFC & ICICI stop UPI SMS under ₹500, but bank emails stay mandatory and RBI mandates ₹100/day for late failed-UPI refunds. Free 2-minute Google Apps Script + RBI claim calculator." />
+  <meta name="description" content="HDFC & ICICI stop UPI SMS for ₹500 or less, while bank emails stay mandatory and RBI mandates ₹100/day for late failed-UPI refunds. Free private Google Apps Script + RBI claim calculator." />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="UPI Watch — Track sub-₹500 UPI alerts & claim ₹100/day RBI refunds" />
-  <meta property="og:description" content="A quiet 2-minute script that runs privately inside your own Google account. Zero servers, 8 Indian banks, auto-drafts RBI/DPSS/2026-27/484 claims." />
+  <meta property="og:description" content="A quiet script that runs privately inside your own Google account. Zero backend servers, 8 Indian banks, auto-drafts RBI/DPSS/2026-27/484 claims." />
   <meta property="og:url" content="https://flick-23.github.io/upi-watch/" />
   <meta property="og:image" content="https://flick-23.github.io/upi-watch/og-card.png" />
   <meta name="twitter:card" content="summary_large_image" />
@@ -20,8 +20,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;1,9..40,400&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&text=%E2%82%B9&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=3" />
+  <link rel="stylesheet" href="./styles.css?v=8a0454de" />
 </head>
 <body class="gate-locked">
   <!-- Tweet-Link Attribution Gate -->
@@ -35,26 +34,26 @@
         <span>by @flick__23</span>
       </div>
       <h2 class="gate-title" id="gateTitle">Paste the X post link where you found this tool.</h2>
-      <p class="gate-sub">Unlocks the 2-minute Gmail setup guide and RBI ₹100/day claim calculator on this device.</p>
-      <label class="hidden" for="gateUrlInput">X Post URL</label>
+      <p class="gate-sub">Unlocks the Gmail setup guide and RBI ₹100/day refund calculator on this device. Your link stays in your browser.</p>
+      <label class="sr-only" for="gateUrlInput">X Post URL from @flick__23</label>
       <input
         class="line-input"
         type="url"
         id="gateUrlInput"
-        placeholder="https://x.com/flick__23/status/2137538573377360314"
+        placeholder="https://x.com/flick__23/status/..."
         autocomplete="off"
         spellcheck="false"
       />
       <p class="footnote-error hidden" id="gateError" role="alert"></p>
       <div class="gate-actions">
-        <a class="quiet-link" href="https://x.com/flick__23/status/2137538573377360314" target="_blank" rel="noopener noreferrer">Open post on X &nearr;</a>
+        <a class="quiet-link" href="https://x.com/flick__23/status/2137538573377360314" target="_blank" rel="noopener noreferrer">Open @flick__23 post on X &nearr;</a>
         <button class="pill-btn pill-primary" id="gateUnlockBtn" type="button">Continue &rarr;</button>
       </div>
     </div>
   </div>
 
   <!-- Main Shell -->
-  <div class="shell" id="appShell">
+  <div class="shell" id="appShell" aria-hidden="true" inert>
     <header class="topbar">
       <span class="brand-mark-inline">
         <span class="brand-glyph" aria-hidden="true">₹</span>
@@ -62,23 +61,33 @@
       </span>
 
       <div class="nav-switch" role="tablist" aria-label="Mode">
-        <button class="nav-tab is-active" type="button" data-mode="setup" role="tab" aria-selected="true">Setup</button>
-        <button class="nav-tab" type="button" data-mode="calculator" role="tab" aria-selected="false">₹100/day Calculator</button>
+        <button class="nav-tab is-active" id="tabSetup" type="button" data-mode="setup" role="tab" aria-selected="true" aria-controls="modeSetup">Setup</button>
+        <button class="nav-tab" id="tabCalculator" type="button" data-mode="calculator" role="tab" aria-selected="false" aria-controls="modeCalculator">₹100/day Calculator</button>
       </div>
 
       <div class="topbar-right">
         <a class="quiet-link" href="https://github.com/flick-23/upi-watch" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <button class="quiet-link hidden" id="gateSourceBadge" type="button" title="Click to show unlock gate again"></button>
+        <a class="quiet-link hidden" id="gateSourceBadge" href="https://x.com/flick__23" target="_blank" rel="noopener noreferrer"></a>
       </div>
     </header>
 
     <main class="stage">
       <!-- MODE 1: GUIDED 5-STEP SETUP (ONE QUIET STEP AT A TIME) -->
-      <section id="modeSetup">
+      <section id="modeSetup" role="tabpanel" aria-labelledby="tabSetup">
         <div class="intro">
-          <p class="intro-kicker" id="hdfcCountdown">HDFC &le;₹500 UPI SMS stops Jan 1 · Bank emails stay mandatory</p>
-          <h1 class="intro-title">A tiny Gmail script for <strong>sub-₹500 UPI alerts</strong> and <strong>₹100/day RBI claims</strong>.</h1>
-          <p class="intro-sub">Runs privately inside your own Google account. No servers, no passwords — follow 5 quick steps below.</p>
+          <p class="intro-kicker" id="hdfcCountdown">HDFC (Jan 1) &amp; ICICI (Jan 7) stop &le;₹500 UPI SMS · Bank emails stay mandatory</p>
+          <h1 class="intro-title">A private Gmail script for <strong>sub-₹500 UPI alerts</strong> and <strong>₹100/day RBI claims</strong>.</h1>
+          <p class="intro-sub">Runs inside your own Google Sheet &amp; Gmail using Google Apps Script (Google’s built-in automation). Zero backend servers.</p>
+        </div>
+
+        <!-- Mobile-Only Handoff Notice (Apps Script editor requires desktop browser) -->
+        <div class="mobile-notice hidden" id="mobileSetupNotice">
+          <p class="permission-title">You are on a phone — automation setup needs a laptop or desktop</p>
+          <p class="calm-copy">The Google Sheets phone app does not include the <strong>Extensions &rarr; Apps Script</strong> menu. You can check a late refund right now in the <strong>₹100/day Calculator</strong>, or send your selected banks to your laptop.</p>
+          <div class="row-inline">
+            <button class="pill-btn pill-primary" id="mobileOpenCalcBtn" type="button">Open ₹100/day Calculator</button>
+            <button class="pill-btn" id="sendToLaptopBtn" type="button">Send setup link to laptop</button>
+          </div>
         </div>
 
         <div class="focus-card">
@@ -90,17 +99,17 @@
             <div class="step-meta-row">
               <span class="step-eyebrow" id="stepEyebrow">Step 01 of 05 · Banks</span>
               <div class="step-dots" role="navigation" aria-label="Setup steps">
-                <button class="step-dot is-current" type="button" data-goto="1" aria-label="Step 1"></button>
-                <button class="step-dot" type="button" data-goto="2" aria-label="Step 2"></button>
-                <button class="step-dot" type="button" data-goto="3" aria-label="Step 3"></button>
-                <button class="step-dot" type="button" data-goto="4" aria-label="Step 4"></button>
-                <button class="step-dot" type="button" data-goto="5" aria-label="Step 5"></button>
+                <button class="step-dot is-current" type="button" data-goto="1" aria-label="Step 1: Banks"></button>
+                <button class="step-dot" type="button" data-goto="2" aria-label="Step 2: Copy script"></button>
+                <button class="step-dot" type="button" data-goto="3" aria-label="Step 3: Open Google Sheets"></button>
+                <button class="step-dot" type="button" data-goto="4" aria-label="Step 4: Paste and save"></button>
+                <button class="step-dot" type="button" data-goto="5" aria-label="Step 5: Run setup"></button>
               </div>
             </div>
 
             <!-- STEP 1: PICK BANKS -->
             <div class="step-panel is-active" id="stepPanel1">
-              <p class="prompt-text">I want to track UPI alert emails from <strong>my bank accounts</strong>:</p>
+              <p class="prompt-text">I want to track UPI alert emails arriving in my Gmail from <strong>these banks</strong>:</p>
               <div class="bank-chips" id="bankCheckboxes">
                 <label class="bank-chip"><input type="checkbox" value="HDFC" checked /><span class="chip-check">✓</span> HDFC</label>
                 <label class="bank-chip"><input type="checkbox" value="ICICI" checked /><span class="chip-check">✓</span> ICICI</label>
@@ -111,29 +120,40 @@
                 <label class="bank-chip"><input type="checkbox" value="FEDERAL" /><span class="chip-check">✓</span> Federal</label>
                 <label class="bank-chip"><input type="checkbox" value="YES" /><span class="chip-check">✓</span> YES Bank</label>
               </div>
-              <p class="micro-note">Covers both legacy alert emails and the new RBI <code>.bank.in</code> addresses. Sends a 9 PM IST summary and scans 90 days for late refunds automatically.</p>
+              <p class="footnote-error hidden" id="bankError" role="alert">Select at least one supported bank to generate your script.</p>
+              <p class="micro-note">Supports these 8 Indian banks across both older alert addresses and RBI’s official <code>.bank.in</code> addresses. Sends a 9 PM IST summary and scans 90 days for late refunds automatically. Prerequisite: your Gmail address must be registered with your bank for email alerts.</p>
 
               <details class="quiet-drawer">
-                <summary>+ Optional phone push alerts &amp; custom preferences</summary>
+                <summary>Optional phone alerts &amp; custom preferences</summary>
                 <div class="drawer-content">
-                  <div class="field">
-                    <label for="cfgNtfy">Instant phone push via free ntfy.sh app (replaces dead SMS)</label>
-                    <input class="soft-input" type="text" id="cfgNtfy" placeholder="Secret topic name, e.g. my-upi-alerts-84a9 (optional)" />
+                  <div class="permission-note compact-note">
+                    <p class="permission-title">Private phone alerts without third-party apps</p>
+                    <p class="micro-note no-top">After setup, open the <strong>Gmail app</strong> on your phone &rarr; <strong>Settings</strong> &rarr; your account &rarr; <strong>Manage labels</strong> &rarr; <code>UPI-Watch/Sub-500</code> &rarr; turn on notifications. Zero extra apps and zero external network permissions.</p>
                   </div>
+
                   <div class="grid-2">
                     <div class="field">
-                      <label for="cfgThreshold">Sub-SMS threshold (₹)</label>
-                      <input class="soft-input" type="number" id="cfgThreshold" value="500" min="1" />
+                      <label for="cfgThreshold">Track sub-SMS alerts up to (₹)</label>
+                      <input class="soft-input" type="number" id="cfgThreshold" value="500" min="1" max="100000" step="1" />
                     </div>
                     <div class="field">
-                      <label for="cfgDigestHour">Daily summary hour (IST, -1 off)</label>
-                      <input class="soft-input" type="number" id="cfgDigestHour" value="21" min="-1" max="23" />
+                      <label for="cfgDigestHour">Daily summary email (IST)</label>
+                      <select class="soft-select" id="cfgDigestHour">
+                        <option value="-1">Off (Sheet only)</option>
+                        <option value="8">8:00 AM IST</option>
+                        <option value="12">12:00 PM IST</option>
+                        <option value="18">6:00 PM IST</option>
+                        <option value="20">8:00 PM IST</option>
+                        <option value="21" selected>9:00 PM IST (default)</option>
+                        <option value="22">10:00 PM IST</option>
+                        <option value="23">11:00 PM IST</option>
+                      </select>
                     </div>
                   </div>
                   <div class="grid-2">
                     <div class="field">
                       <label for="cfgLookback">First-run history scan (days)</label>
-                      <input class="soft-input" type="number" id="cfgLookback" value="90" min="1" max="365" />
+                      <input class="soft-input" type="number" id="cfgLookback" value="90" min="1" max="365" step="1" />
                     </div>
                     <div class="field">
                       <label for="cfgPoll">Check Gmail every</label>
@@ -155,64 +175,92 @@
                       <input class="soft-input" type="text" id="cfgPhone" placeholder="Optional" />
                     </div>
                   </div>
-                  <div class="grid-2">
-                    <div class="field">
-                      <label for="cfgTgToken">Telegram Bot Token (optional)</label>
-                      <input class="soft-input" type="password" id="cfgTgToken" placeholder="Leave blank if unused" autocomplete="off" />
+
+                  <details class="quiet-drawer sub-drawer">
+                    <summary>Advanced: optional ntfy.sh or Telegram push relay</summary>
+                    <div class="drawer-content">
+                      <p class="micro-note no-top">Only fill this if you want push alerts via a third-party app. Adding a topic or bot token adds Google’s “connect to external service” permission; leaving these blank strips external HTTP calls from your script completely.</p>
+                      <div class="field">
+                        <label for="cfgNtfy">ntfy.sh topic (install the free <a class="inline-link" href="https://ntfy.sh" target="_blank" rel="noopener noreferrer">ntfy app</a> and subscribe to this exact topic)</label>
+                        <div class="input-with-action">
+                          <input class="soft-input" type="text" id="cfgNtfy" placeholder="Click Generate for a private random topic" autocomplete="off" />
+                          <button class="pill-btn pill-small" id="genNtfyTopicBtn" type="button">Generate</button>
+                        </div>
+                        <p class="micro-note">Privacy warning: public ntfy.sh topics have no password — anyone who guesses your topic sees your bank alerts. Always use a long random topic or Bearer token.</p>
+                      </div>
+                      <div class="field">
+                        <label for="cfgNtfyToken">ntfy Bearer token (optional, for protected/self-hosted topics)</label>
+                        <input class="soft-input" type="password" id="cfgNtfyToken" placeholder="Leave blank if unused" autocomplete="off" />
+                      </div>
+                      <div class="grid-2">
+                        <div class="field">
+                          <label for="cfgTgToken">Telegram Bot Token (from @BotFather)</label>
+                          <input class="soft-input" type="password" id="cfgTgToken" placeholder="Leave blank if unused" autocomplete="off" />
+                        </div>
+                        <div class="field">
+                          <label for="cfgTgChat">Telegram Chat ID (from @userinfobot)</label>
+                          <input class="soft-input" type="text" id="cfgTgChat" placeholder="Leave blank if unused" />
+                        </div>
+                      </div>
+                      <div class="bank-chips">
+                        <label class="bank-chip"><input type="checkbox" id="cfgPushSubOnly" checked /><span class="chip-check">✓</span> <span id="pushSubOnlyLabel">Push only &le; ₹500</span></label>
+                      </div>
                     </div>
-                    <div class="field">
-                      <label for="cfgTgChat">Telegram Chat ID (optional)</label>
-                      <input class="soft-input" type="text" id="cfgTgChat" placeholder="Leave blank if unused" />
-                    </div>
-                  </div>
+                  </details>
+
                   <div class="bank-chips">
-                    <label class="bank-chip"><input type="checkbox" id="cfgPushSubOnly" checked /><span class="chip-check">✓</span> Push only &le; ₹500</label>
-                    <label class="bank-chip"><input type="checkbox" id="cfgAutoDrafts" checked /><span class="chip-check">✓</span> Auto-draft RBI claims</label>
+                    <label class="bank-chip"><input type="checkbox" id="cfgAutoDrafts" checked /><span class="chip-check">✓</span> Auto-draft RBI complaint letters in Gmail</label>
                   </div>
                 </div>
               </details>
 
               <div class="step-footer">
                 <span class="micro-note" id="selectedBanksSummary">5 banks selected</span>
-                <button class="pill-btn pill-primary" type="button" data-goto="2">Continue &rarr;</button>
+                <button class="pill-btn pill-primary" id="step1NextBtn" type="button" data-goto="2">Continue &rarr;</button>
               </div>
             </div>
 
             <!-- STEP 2: COPY SCRIPT -->
             <div class="step-panel" id="stepPanel2">
-              <p class="prompt-text">First, <strong>copy your script</strong>. It runs exclusively inside your own Google account.</p>
-              <p class="calm-copy" id="codeStats">Prepared for HDFC, ICICI, SBI, Axis, Kotak · zero external servers · RBI complaints are saved as Drafts and never sent automatically.</p>
+              <p class="prompt-text">Next, <strong>copy your script</strong>. It runs privately inside your own Google account.</p>
+              <p class="calm-copy" id="codeStats">Prepared for HDFC, ICICI, SBI, Axis, Kotak · zero external network calls · RBI complaints are saved as Gmail Drafts and never sent automatically.</p>
+              <p class="micro-note no-top" id="permissionAuditLine">Permission audit: Gmail + Google Sheets only · 0 external HTTP (UrlFetchApp) calls.</p>
 
-              <div class="row-inline">
-                <button class="pill-btn pill-primary" id="copyCodeBtn" type="button">Copy script (Code.gs)</button>
-                <button class="pill-btn" id="downloadCodeBtn" type="button">Download .gs</button>
+              <div class="row-inline top-gap">
+                <button class="pill-btn pill-primary" id="copyCodeBtn" type="button" data-orig-label="Copy script (Code.gs)">Copy script (Code.gs)</button>
+                <span class="micro-note no-top" id="copyHintText">Copies the script to your clipboard so you can paste it in Step 4.</span>
               </div>
 
-              <details class="quiet-drawer">
-                <summary>Inspect full source code before pasting</summary>
+              <details class="quiet-drawer" id="sourcePreviewDrawer">
+                <summary>Inspect full source code before pasting (or download .gs)</summary>
                 <div class="drawer-content">
-                  <pre class="code-sheet" id="codePreview"></pre>
+                  <div class="row-inline bottom-gap">
+                    <button class="pill-btn pill-small" id="downloadCodeBtn" type="button">Download Code.gs file</button>
+                    <span class="micro-note no-top">For developers / <code>clasp</code> CLI only — Apps Script web editor uses Copy &amp; Paste.</span>
+                  </div>
+                  <pre class="code-sheet" id="codePreview">Open to inspect generated Code.gs...</pre>
                 </div>
               </details>
 
               <div class="step-footer">
                 <button class="pill-btn pill-ghost" type="button" data-goto="1">&larr; Back</button>
-                <button class="pill-btn pill-primary" id="step2NextBtn" type="button" data-goto="3">Next: Open Google Sheets &rarr;</button>
+                <button class="pill-btn" id="step2NextBtn" type="button" data-goto="3">Next: Open Google Sheets &rarr;</button>
               </div>
             </div>
 
             <!-- STEP 3: OPEN SHEETS -> APPS SCRIPT -->
             <div class="step-panel" id="stepPanel3">
-              <p class="prompt-text">Open a blank Google Sheet, then click <strong>Extensions</strong> &rarr; <strong>Apps Script</strong>.</p>
+              <p class="prompt-text">Open a blank Google Sheet on your laptop, then click <strong>Extensions</strong> &rarr; <strong>Apps Script</strong>.</p>
+              <p class="calm-copy">This Google Sheet becomes your private UPI transaction ledger and hosts the script. Name it <strong>UPI Watch</strong> at the top-left so you can find it later in Google Drive.</p>
 
               <div class="row-inline">
-                <a class="pill-btn" href="https://sheets.new" target="_blank" rel="noopener noreferrer">Open sheets.new &nearr;</a>
-                <span class="micro-note">Opens in a new tab so you can keep this guide visible.</span>
+                <a class="pill-btn pill-primary" href="https://sheets.new" target="_blank" rel="noopener noreferrer">Open sheets.new &nearr;</a>
+                <span class="micro-note no-top">Check your top-right Google profile icon to make sure it is the Gmail that receives your bank alerts.</span>
               </div>
 
               <div class="schematic" aria-label="Google Sheets Extensions menu guide">
                 <div class="schematic-bar">
-                  <span>Untitled spreadsheet — Google Sheets</span>
+                  <span>UPI Watch — Google Sheets (desktop browser)</span>
                   <span class="schematic-dots"><span></span><span></span><span></span></span>
                 </div>
                 <div class="sheet-menu">
@@ -232,6 +280,8 @@
                   <div class="sheet-dd-row"><span>Macros</span><span>&rsaquo;</span></div>
                 </div>
               </div>
+
+              <p class="micro-note">Logged into multiple Google accounts in Chrome? If Apps Script shows a permission error later, open <code>sheets.new</code> in a Chrome profile signed into only your personal Gmail.</p>
 
               <div class="step-footer">
                 <button class="pill-btn pill-ghost" type="button" data-goto="2">&larr; Back</button>
@@ -273,6 +323,7 @@
                   <span class="keycap-keys"><span class="mod-key">Ctrl</span> + S</span>
                 </div>
               </div>
+              <p class="micro-note">Do not skip Step 4 (Save) — the <code>setup</code> option in the next step only appears after the script is saved.</p>
 
               <div class="step-footer">
                 <button class="pill-btn pill-ghost" type="button" data-goto="3">&larr; Back</button>
@@ -282,7 +333,7 @@
 
             <!-- STEP 5: RUN SETUP & APPROVE -->
             <div class="step-panel" id="stepPanel5">
-              <p class="prompt-text">Make sure <strong>setup</strong> is selected in the top toolbar and click <strong>Run</strong>.</p>
+              <p class="prompt-text">Pick <strong>setup</strong> in the top toolbar dropdown and click <strong>Run</strong>.</p>
 
               <div class="schematic" aria-label="Apps Script Run setup toolbar">
                 <div class="schematic-bar">
@@ -296,13 +347,14 @@
                   <span class="tb-chip is-focus"><span class="tb-num">1</span> setup &#9662;</span>
                 </div>
               </div>
+              <p class="micro-note no-top">Only see <code>myFunction</code> instead of <code>setup</code>? Go back and press Save (<code>Ctrl+S</code> / <code>⌘+S</code>) first.</p>
 
               <div class="permission-note">
-                <p class="permission-title">When Google says “Google hasn’t verified this app”</p>
+                <p class="permission-title">Why Google says “Google hasn’t verified this app” (and how to approve safely)</p>
                 <ol class="permission-list">
-                  <li>This appears for every personal script you own — click <strong>Review permissions</strong> and choose your Gmail.</li>
-                  <li>Click <strong>Advanced</strong> (bottom-left), then click <strong>Go to Untitled project (unsafe)</strong>.</li>
-                  <li>Click <strong>Allow</strong>. Return to your Google Sheet — your last 90 days of UPI alerts will fill in within ~15 seconds.</li>
+                  <li>Google shows this warning for every private script you paste yourself, because you own this copy and never submitted it to Google’s public store. <strong>Only your own Google account</strong> gets access — no third-party developer receives your emails.</li>
+                  <li>Click <strong>Review permissions</strong> &rarr; choose your Gmail &rarr; click <strong>Advanced</strong> (bottom-left) &rarr; click <strong>Go to Untitled project (unsafe)</strong> &rarr; click <strong>Allow</strong>.</li>
+                  <li>Watch the bottom <strong>Execution log</strong> for <code>Execution completed</code> (usually 15–60 seconds; very large 90-day inboxes finish automatically in background ticks). Then return to your Google Sheet and refresh the tab to see the <strong>UPI Watch</strong> menu.</li>
                 </ol>
               </div>
 
@@ -314,11 +366,12 @@
 
             <!-- STEP 6: ALL DONE -->
             <div class="step-panel" id="stepPanelDone">
-              <p class="prompt-text"><strong>You’re all set.</strong> UPI Watch now checks your bank emails every 5 minutes.</p>
-              <p class="calm-copy">
-                Your Google Sheet now tracks every rupee under ₹500 automatically, sends a 9 PM IST daily digest, and places ready-to-review RBI ₹100/day complaint letters directly in your Gmail Drafts whenever a failed UPI refund is delayed.
+              <p class="prompt-text" id="doneHeadline"><strong>Setup checklist complete.</strong> Your script checks Gmail every 5 minutes.</p>
+              <p class="calm-copy" id="doneSummary">
+                Once <code>setup</code> finishes running in Apps Script, your Google Sheet logs every UPI payment of ₹500 or less automatically, emails a 9:00 PM IST summary, and puts ready-to-review RBI ₹100/day complaint drafts in your Gmail Drafts whenever a failed refund is late.
               </p>
-              <p class="micro-note">Tip: To flag a silent failed debit where the receiver never got the money, tick <strong>Mark Failed</strong> in your Transactions sheet or label the email <code>UPI-Watch/Flag-Failed</code> in Gmail.</p>
+              <p class="micro-note"><strong>Silent failed debit?</strong> If money left your account and the receiver never got it, tick <strong>Mark Failed</strong> on that row in the <code>Transactions</code> tab.</p>
+              <p class="micro-note"><strong>How to pause or uninstall anytime:</strong> In your Google Sheet click <strong>UPI Watch &rarr; Pause / Remove Background Triggers</strong> (or delete the Sheet and revoke access at <a class="inline-link" href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">myaccount.google.com/permissions</a>).</p>
 
               <div class="step-footer">
                 <button class="pill-btn pill-ghost" type="button" data-goto="1">Review steps</button>
@@ -330,7 +383,7 @@
 
         <!-- Quiet Optional Preview Drawer below card -->
         <details class="quiet-drawer">
-          <summary>Preview what your Google Sheet will look like</summary>
+          <summary>Preview what your Google Sheet will look like (sample data)</summary>
           <div class="drawer-content">
             <div class="mini-table-wrap">
               <table class="mini-table">
@@ -340,7 +393,7 @@
                     <th>Bank</th>
                     <th>Amount</th>
                     <th>Paid To</th>
-                    <th>UTR</th>
+                    <th>UPI Ref (UTR)</th>
                     <th>Auto Signal</th>
                   </tr>
                 </thead>
@@ -352,17 +405,17 @@
       </section>
 
       <!-- MODE 2: CONVERSATIONAL RBI ₹100/DAY CALCULATOR -->
-      <section id="modeCalculator" class="hidden">
+      <section id="modeCalculator" class="hidden" role="tabpanel" aria-labelledby="tabCalculator">
         <div class="intro">
-          <p class="intro-kicker">RBI/DPSS/2026-27/484 · Dec 24, 2026</p>
+          <p class="intro-kicker">RBI Customer Protection Directions · Dec 24, 2026 (RBI/DPSS/2026-27/484)</p>
           <h1 class="intro-title">Check what your bank owes for a <strong>late UPI refund</strong>.</h1>
-          <p class="intro-sub">Banks must reverse failed UPI debits within T+1 calendar day (person) or T+5 days (merchant), or pay ₹100/day suo motu.</p>
+          <p class="intro-sub">Banks must reverse failed UPI payments within <strong>1 day</strong> (person) or <strong>5 days</strong> (merchant), or pay ₹100/day automatically without you filing a complaint.</p>
         </div>
 
         <div class="focus-card">
           <div class="card-inner">
             <div class="preset-strip">
-              <button class="preset-pill scenario-btn" type="button" data-scenario="p2pLate">P2P · 4d late</button>
+              <button class="preset-pill scenario-btn" type="button" data-scenario="p2pLate">Person · 4d late</button>
               <button class="preset-pill scenario-btn" type="button" data-scenario="p2mPending">Merchant · stuck 8d</button>
               <button class="preset-pill scenario-btn" type="button" data-scenario="onTime">Refunded on time</button>
             </div>
@@ -378,43 +431,65 @@
                 <option value="IDFC">IDFC FIRST</option>
                 <option value="FEDERAL">Federal Bank</option>
                 <option value="YES">YES Bank</option>
-                <option value="OTHER">bank</option>
+                <option value="OTHER">Other bank</option>
               </select>
               UPI transfer to a
               <select class="inline-slot" id="calcCategory" aria-label="Payment type">
-                <option value="P2P">person (P2P)</option>
-                <option value="P2M">merchant (P2M)</option>
+                <option value="P2P">person (1-day rule)</option>
+                <option value="P2M">merchant (5-day rule)</option>
               </select>
-              of ₹<input class="inline-slot inline-amount" type="number" id="calcAmount" value="480" min="1" step="0.01" aria-label="Amount" />
+              of ₹<input class="inline-slot inline-amount" type="number" id="calcAmount" value="480" min="1" step="0.01" aria-label="Amount in rupees" />
               failed on
-              <input class="inline-slot inline-date" type="date" id="calcTxnDate" aria-label="Failed date" />
-              and was reversed on
-              <input class="inline-slot inline-date" type="date" id="calcRevDate" aria-label="Reversal date (blank if pending)" />
-              <span class="micro-note">(clear date if still pending)</span>.
-              UTR:
-              <input class="inline-slot inline-utr" type="text" id="calcUtr" value="635710099111" placeholder="12-digit UTR" aria-label="12-digit UTR" />.
+              <input class="inline-slot inline-date" type="date" id="calcTxnDate" aria-label="Failed payment date" />
+              <span id="calcRevPhrase">and was reversed on
+              <input class="inline-slot inline-date" type="date" id="calcRevDate" aria-label="Reversal date" /></span>.
             </div>
+
+            <div class="calc-extras">
+              <label class="bank-chip"><input type="checkbox" id="calcStillPending" /><span class="chip-check">✓</span> Still not refunded yet</label>
+              <div class="field inline-utr-field">
+                <label for="calcUtr">12-digit UPI Ref No. / UTR (from GPay, PhonePe, or your bank email)</label>
+                <input class="soft-input mono" type="text" id="calcUtr" value="" placeholder="e.g. 635710099111 (optional)" maxlength="24" />
+              </div>
+            </div>
+
+            <p class="footnote-error hidden" id="calcError" role="alert"></p>
 
             <div class="claim-readout">
               <div>
-                <div class="claim-figure" id="calcAmountOut">₹300</div>
+                <div class="claim-figure" id="calcAmountOut">₹400</div>
                 <div class="claim-detail" id="calcRuleLine">Deadline: —</div>
               </div>
               <div class="row-inline">
                 <button class="pill-btn pill-primary" id="copyDraftBtn" type="button">Copy complaint email</button>
-                <a class="pill-btn" id="mailtoDraftBtn" href="#">Open in Mail &nearr;</a>
+                <a class="pill-btn" id="gmailDraftBtn" href="#" target="_blank" rel="noopener noreferrer">Open in Gmail &nearr;</a>
+                <a class="pill-btn pill-ghost" id="mailtoDraftBtn" href="#">Mail app</a>
               </div>
             </div>
 
             <details class="quiet-drawer">
-              <summary>Preview generated RBI escalation letter</summary>
+              <summary>Add your name/phone &amp; preview complaint letter</summary>
               <div class="drawer-content">
+                <div class="grid-2">
+                  <div class="field">
+                    <label for="calcName">Your full name (optional)</label>
+                    <input class="soft-input" type="text" id="calcName" placeholder="Fills the signature line" />
+                  </div>
+                  <div class="field">
+                    <label for="calcPhone">Registered mobile (optional)</label>
+                    <input class="soft-input" type="text" id="calcPhone" placeholder="Fills the signature line" />
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="draftTo">Recipient (Bank Nodal Officer / Support)</label>
+                  <input class="soft-input mono" type="text" id="draftTo" readonly />
+                </div>
                 <div class="field">
                   <label for="draftSubject">Subject</label>
                   <input class="soft-input" type="text" id="draftSubject" readonly />
                 </div>
                 <div class="field">
-                  <label for="draftBody">Letter</label>
+                  <label for="draftBody">Complaint letter</label>
                   <textarea class="soft-textarea" id="draftBody" rows="13" readonly></textarea>
                 </div>
               </div>
@@ -432,15 +507,16 @@
                 </div>
                 <div class="field">
                   <label for="pasteFrom">Sender email</label>
-                  <input class="soft-input" type="text" id="pasteFrom" value="HDFC Bank InstaAlerts <alerts@hdfcbank.net>" />
+                  <input class="soft-input" type="text" id="pasteFrom" value="HDFC Bank InstaAlerts &lt;alerts@hdfcbank.net&gt;" />
                 </div>
                 <div class="field">
                   <label for="pasteBody">Alert text</label>
-                  <textarea class="soft-textarea" id="pasteBody" rows="4">Dear Customer,
-
-Rs.149.00 has been debited from account **4821 to VPA swiggy@axisbank SWIGGY LIMITED on 02-01-27. Your UPI transaction reference number is 700210098765.</textarea>
+                  <textarea class="soft-textarea" id="pasteBody" rows="4"></textarea>
                 </div>
-                <button class="pill-btn" id="testParseBtn" type="button">Test parser locally</button>
+                <div class="row-inline">
+                  <button class="pill-btn" id="testParseBtn" type="button">Check email locally</button>
+                  <button class="pill-btn pill-ghost" id="copyRedactedBtn" type="button">Copy redacted sample (zero PII)</button>
+                </div>
                 <div class="parse-box hidden" id="parsedPreview"></div>
               </div>
             </details>
@@ -450,14 +526,17 @@ Rs.149.00 has been debited from account **4821 to VPA swiggy@axisbank SWIGGY LIM
     </main>
 
     <footer class="foot">
-      <span>Built by <a href="https://x.com/flick__23" target="_blank" rel="noopener noreferrer">@flick__23</a> · MIT License · Zero servers</span>
-      <span><a href="https://cms.rbi.org.in/" target="_blank" rel="noopener noreferrer">RBI Ombudsman CMS &nearr;</a></span>
+      <span>Built by <a href="https://x.com/flick__23" target="_blank" rel="noopener noreferrer">@flick__23</a> · MIT License · Zero backend servers</span>
+      <span>
+        <a href="https://cms.rbi.org.in/" target="_blank" rel="noopener noreferrer">RBI Ombudsman Portal &nearr;</a>
+        · <button class="quiet-link" id="relockGateBtn" type="button">Lock gate</button>
+      </span>
     </footer>
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="./upi-watch-bundle.js?v=4"></script>
-  <script src="./app.js?v=4"></script>
+  <script src="./upi-watch-bundle.js?v=d604fa90"></script>
+  <script src="./app.js?v=8777d180"></script>
 </body>
 </html>

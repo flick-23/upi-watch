@@ -17,22 +17,20 @@
 const UpiWatchCore = (function () {
   'use strict';
 
-  const VERSION = '1.1.0';
+  const VERSION = '1.2.0';
   const IST_OFFSET_MS = 330 * 60 * 1000; // UTC+05:30 (India Standard Time — no DST)
   const MS_PER_DAY = 24 * 60 * 60 * 1000;
   const RBI_PENALTY_PER_DAY_INR = 100;
   const DEFAULT_SUB_SMS_THRESHOLD_INR = 500;
+  const MAX_RAW_BODY_CHARS = 40000;
 
   const BANKS = {
     HDFC: {
       id: 'HDFC',
       name: 'HDFC Bank',
       domains: ['hdfcbank.net', 'hdfcbank.com', 'hdfcbank.bank.in', 'hdfc.bank.in'],
-      smsCutoffDate: '2027-01-01',
-      smsCutoffThreshold: 500,
       grievanceEmail: 'pnohdfcbank@hdfc.bank.in',
       grievancePortal: 'https://www.hdfc.bank.in',
-      tollFree: '1800 258 3838',
       escalationNote:
         'HDFC Bank asks customers to log a Level-1 UPI dispute via HDFC NetBanking / MobileBanking / UPI app first, then escalate with the SR number to the Principal Nodal Officer (pnohdfcbank@hdfc.bank.in).'
     },
@@ -40,34 +38,25 @@ const UpiWatchCore = (function () {
       id: 'ICICI',
       name: 'ICICI Bank',
       domains: ['icicibank.com', 'icici.bank.in', 'icicibank.bank.in'],
-      smsCutoffDate: '2027-01-07',
-      smsCutoffThreshold: 500,
       grievanceEmail: 'pno@icicibank.com',
       grievancePortal: 'https://www.icici.bank.in/complaint',
-      tollFree: '1800 1080',
       escalationNote:
         'Raise the initial ticket on https://www.icici.bank.in/complaint or iMobile, and escalate to pno@icicibank.com if unresolved.'
     },
     SBI: {
       id: 'SBI',
       name: 'State Bank of India',
-      domains: ['alerts.sbi.co.in', 'sbi.co.in', 'sbi.bank.in'],
-      smsCutoffDate: null,
-      smsCutoffThreshold: 500,
+      domains: ['sbi.co.in', 'sbi.bank.in'],
       grievanceEmail: 'customercare@sbi.co.in',
       grievancePortal: 'https://crcf.sbi.co.in/ccf/',
-      tollFree: '1800 1234',
       escalationNote: 'Log the complaint at customercare@sbi.co.in or https://crcf.sbi.co.in/ccf/.'
     },
     AXIS: {
       id: 'AXIS',
       name: 'Axis Bank',
       domains: ['axisbank.com', 'axis.bank.in'],
-      smsCutoffDate: null,
-      smsCutoffThreshold: 500,
       grievanceEmail: 'nodal.officer@axis.bank.in',
       grievancePortal: 'https://application.axis.bank.in/webforms/axis-support/index.aspx',
-      tollFree: '1860 419 5555',
       escalationNote:
         'Log Level-1 ticket via Axis Support webform and escalate with ticket ID to nodal.officer@axis.bank.in or pno@axis.bank.in.'
     },
@@ -75,11 +64,8 @@ const UpiWatchCore = (function () {
       id: 'KOTAK',
       name: 'Kotak Mahindra Bank',
       domains: ['kotak.com', 'kotak.bank.in', 'kotak811.bank.in'],
-      smsCutoffDate: null,
-      smsCutoffThreshold: 500,
       grievanceEmail: 'customersupport@kotak.bank.in',
       grievancePortal: 'https://www.kotak.bank.in',
-      tollFree: '1860 266 2666',
       escalationNote:
         'Send to customersupport@kotak.bank.in; escalate with SR number to nodalofficer@kotak.com or pno@kotak.com.'
     },
@@ -87,11 +73,8 @@ const UpiWatchCore = (function () {
       id: 'IDFC',
       name: 'IDFC FIRST Bank',
       domains: ['idfcfirstbank.com', 'idfcfirst.bank.in'],
-      smsCutoffDate: null,
-      smsCutoffThreshold: 500,
       grievanceEmail: 'pno@idfcfirstbank.com',
       grievancePortal: 'https://www.idfcfirstbank.com',
-      tollFree: '1800 10 888',
       escalationNote:
         'Log the initial UPI complaint in the IDFC FIRST app or call 1800 10 888, then escalate with the SR number to pno@idfcfirstbank.com.'
     },
@@ -99,89 +82,105 @@ const UpiWatchCore = (function () {
       id: 'FEDERAL',
       name: 'Federal Bank',
       domains: ['federalbank.co.in', 'federal.bank.in'],
-      smsCutoffDate: null,
-      smsCutoffThreshold: 500,
       grievanceEmail: 'contact@federalbank.co.in',
       grievancePortal: 'https://www.federalbank.co.in',
-      tollFree: '1800 425 1199',
       escalationNote:
-        'Send to contact@federalbank.co.in with your UTR and escalate via Federal Bank grievance portal if unresolved.'
+        'Send to contact@federalbank.co.in with your 12-digit UPI Ref (UTR) and escalate via Federal Bank grievance portal if unresolved.'
     },
     YES: {
       id: 'YES',
       name: 'YES Bank',
       domains: ['yesbank.in', 'yes.bank.in'],
-      smsCutoffDate: null,
-      smsCutoffThreshold: 500,
       grievanceEmail: 'yestouch@yesbank.in',
       grievancePortal: 'https://www.yesbank.in',
-      tollFree: '1800 1200',
       escalationNote:
-        'Send to yestouch@yesbank.in with your UTR and escalate to YES Bank Principal Nodal Officer if unresolved.'
+        'Send to yestouch@yesbank.in with your 12-digit UPI Ref (UTR) and escalate to YES Bank Principal Nodal Officer if unresolved.'
     },
     OTHER: {
       id: 'OTHER',
       name: 'Your Bank',
       domains: [],
-      smsCutoffDate: null,
-      smsCutoffThreshold: 500,
       grievanceEmail: '',
       grievancePortal: 'https://cms.rbi.org.in/',
-      tollFree: '',
       escalationNote:
-        'Replace the recipient with your bank’s official Nodal Officer email. If unresolved after 30 days, file on RBI CMS (https://cms.rbi.org.in/).'
+        'Replace the recipient with your bank’s official Nodal Officer email. If unresolved after 30 days, file on RBI Ombudsman CMS (https://cms.rbi.org.in/).'
     }
   };
 
   const SUPPORTED_BANK_IDS = ['HDFC', 'ICICI', 'SBI', 'AXIS', 'KOTAK', 'IDFC', 'FEDERAL', 'YES'];
 
-  // Non-VPA email domains we must never misidentify as a UPI VPA handle
-  const NON_VPA_EMAIL_DOMAINS = new Set([
-    'hdfcbank.net',
-    'hdfcbank.com',
-    'hdfcbank.bank.in',
-    'hdfc.bank.in',
-    'icicibank.com',
-    'icici.bank.in',
-    'icicibank.bank.in',
-    'sbi.co.in',
-    'alerts.sbi.co.in',
-    'sbi.bank.in',
-    'axisbank.com',
-    'axis.bank.in',
-    'kotak.com',
-    'kotak.bank.in',
-    'kotak811.bank.in',
-    'idfcfirstbank.com',
-    'idfcfirst.bank.in',
-    'federalbank.co.in',
-    'federal.bank.in',
-    'yesbank.in',
-    'yes.bank.in',
-    'gmail.com',
-    'googlemail.com',
-    'yahoo.com',
-    'yahoo.co.in',
-    'outlook.com',
-    'hotmail.com',
-    'icloud.com',
-    'proton.me',
-    'protonmail.com',
-    'rbi.org.in',
-    'npci.org.in'
+  // Allowed transactional subdomain labels under official bank domains (blocks arbitrary wildcard subdomains)
+  const ALLOWED_ALERT_SUBDOMAINS = new Set([
+    'alerts',
+    'alert',
+    'mail',
+    'email',
+    'notify',
+    'noreply',
+    'no-reply',
+    'upi',
+    'netbanking',
+    'ibanking',
+    'transaction',
+    'transactions',
+    'txn',
+    'info',
+    'care',
+    'service',
+    'services',
+    'support',
+    'statement',
+    'cbssbi',
+    'fedmail',
+    'instalerts',
+    'instaalerts',
+    'comms',
+    'communication'
   ]);
 
+  // Derived automatically from BANKS + common email providers so bank domains are never duplicated
+  const NON_VPA_EMAIL_DOMAINS = (function () {
+    const set = new Set([
+      'gmail.com',
+      'googlemail.com',
+      'yahoo.com',
+      'yahoo.co.in',
+      'outlook.com',
+      'hotmail.com',
+      'icloud.com',
+      'proton.me',
+      'protonmail.com',
+      'rbi.org.in',
+      'npci.org.in'
+    ]);
+    for (let i = 0; i < SUPPORTED_BANK_IDS.length; i++) {
+      const doms = BANKS[SUPPORTED_BANK_IDS[i]].domains;
+      for (let j = 0; j < doms.length; j++) {
+        set.add(doms[j]);
+        set.add('alerts.' + doms[j]);
+      }
+    }
+    return set;
+  })();
+
+  // Structural Indian UPI merchant handles (GPay Business, Paytm QR, PhonePe Business, BharatPe, gateways)
   const MERCHANT_VPA_PATTERNS = [
+    /@okbiz(?:axis|icici|hdfcbank|sbi)$/i,
     /^paytmqr/i,
     /^paytm[-.]/i,
-    /^bharatpe/i,
+    /^bharatpe[-.]/i,
+    /^bharatpe\d/i,
+    /^vyapar\./i,
     /^gpay[-.]/i,
     /^phonepemerchant/i,
+    /^mswipe/i,
+    /^pine(?:labs)?[-.]/i,
     /^q\d+@/i,
     /^bqr/i,
     /\.rzp@/i,
     /\.payu@/i,
     /\.cf@/i,
+    /\.pos@/i,
     /razorpay/i,
     /billdesk/i,
     /cashfree/i,
@@ -189,8 +188,6 @@ const UpiWatchCore = (function () {
     /ccavenue/i,
     /pinelabs/i,
     /ezetap/i,
-    /merchant/i,
-    /\.pos@/i,
     /swiggy/i,
     /zomato/i,
     /zepto/i,
@@ -210,12 +207,13 @@ const UpiWatchCore = (function () {
     /bookmyshow/i,
     /netflix/i,
     /spotify/i,
-    /jio/i,
+    /^jio(?:mart|fiber|pay|telecom|cinema)/i,
     /airtel/i,
     /bescom/i,
     /dmart/i,
     /starbucks/i,
     /thirdwave/i,
+    /chaipoint/i,
     /dominos/i,
     /cred\.club/i,
     /urbancompany/i,
@@ -227,8 +225,8 @@ const UpiWatchCore = (function () {
 
   const MERCHANT_NAME_PATTERNS = [
     /\b(PVT\.?\s*LTD\.?|PRIVATE\s+LIMITED|LIMITED|LTD\.?|LLP|INC\.?)\b/i,
-    /\b(ENTERPRISES|TRADERS|STORES?|SUPERMARKET|MART|PHARMACY|MEDICALS?|RESTAURANT|CAFE|COFFEE|BAKERY|HOTEL|HOSPITAL|CLINIC|DIAGNOSTICS|SERVICES|SOLUTIONS|TECHNOLOGIES|INFOTECH|RETAIL|MOTORS|PETROLEUM|FUEL|FILLING\s+STATION|CINEMAS?|THEATRE|COMMUNICATIONS|TELECOM|BROADBAND|ELECTRICITY|WATER\s+SUPPLY|AIRLINES|TRAVELS)\b/i,
-    /\b(SWIGGY|ZOMATO|ZEPTO|BLINKIT|BIGBASKET|AMAZON|FLIPKART|MYNTRA|UBER|OLA|RAPIDO|IRCTC|DMART|RELIANCE|STARBUCKS|DOMINOS|MCDONALDS|KFC|NETFLIX|SPOTIFY|AIRTEL|JIO|BESCOM|BOOKMYSHOW)\b/i
+    /\b(ENTERPRISES|TRADERS|STORES?|SUPERMARKET|MART|PHARMACY|MEDICALS?|RESTAURANT|CAFE|COFFEE|CHAI\s+POINT|BAKERY|HOTEL|HOSPITAL|CLINIC|DIAGNOSTICS|SERVICES|SOLUTIONS|TECHNOLOGIES|INFOTECH|RETAIL|MOTORS|PETROLEUM|FUEL|FILLING\s+STATION|CINEMAS?|THEATRE|COMMUNICATIONS|TELECOM|BROADBAND|ELECTRICITY|WATER\s+SUPPLY|AIRLINES|TRAVELS)\b/i,
+    /\b(SWIGGY|ZOMATO|ZEPTO|BLINKIT|BIGBASKET|AMAZON|FLIPKART|MYNTRA|UBER|OLA|RAPIDO|IRCTC|DMART|RELIANCE|STARBUCKS|DOMINOS|MCDONALDS|KFC|NETFLIX|SPOTIFY|AIRTEL|JIOMART|BESCOM|BOOKMYSHOW)\b/i
   ];
 
   const MONTH_MAP = {
@@ -252,16 +250,22 @@ const UpiWatchCore = (function () {
    * ------------------------------------------------------------------------*/
 
   /**
-   * Neutralize spreadsheet/CSV formula injection (=, +, -, @, tab, CR) on untrusted email strings.
+   * Neutralize spreadsheet AND CSV/Excel formula injection (=, +, -, @, |, tab, CR).
+   * Leading "'" prevents formula execution in Google Sheets (which eats "'");
+   * immediately following "\u200B" remains in exported CSV/XLSX so Excel also treats it as text.
    */
   function sanitizeSheetText(val) {
     if (val === null || val === undefined) return '';
     const s = String(val).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim();
     if (!s) return '';
-    if (/^[=+\-@\t\r]/.test(s)) {
-      return "'" + s;
+    if (/^[=+\-@|\t\r]/.test(s)) {
+      return "'\u200B" + s;
     }
     return s;
+  }
+
+  function unsanitizeSheetText(val) {
+    return String(val || '').replace(/^'\u200B?/, '').replace(/^\u200B/, '').trim();
   }
 
   /* --------------------------------------------------------------------------
@@ -284,12 +288,12 @@ const UpiWatchCore = (function () {
     );
   }
 
-  /**
-   * Convert a JS Date, ISO string, or timestamp to YYYY-MM-DD in Asia/Kolkata (IST).
-   */
   function toISTDateString(input) {
-    if (typeof input === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input.trim())) {
-      return input.trim();
+    if (typeof input === 'string') {
+      const trimmed = unsanitizeSheetText(input);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+        return trimmed;
+      }
     }
     const d = input instanceof Date ? input : new Date(input);
     if (isNaN(d.getTime())) {
@@ -305,9 +309,6 @@ const UpiWatchCore = (function () {
     );
   }
 
-  /**
-   * Format a Date/timestamp as "YYYY-MM-DD HH:MM IST".
-   */
   function toISTTimestampString(input) {
     const d = input instanceof Date ? input : new Date(input);
     if (isNaN(d.getTime())) {
@@ -328,11 +329,8 @@ const UpiWatchCore = (function () {
     );
   }
 
-  /**
-   * Parse YYYY-MM-DD into a UTC midnight epoch (ms) for pure calendar-day arithmetic.
-   */
   function parseDateKeyUTC(dateStr) {
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || '').trim());
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(unsanitizeSheetText(dateStr));
     if (!m) return null;
     const y = Number(m[1]);
     const mo = Number(m[2]);
@@ -341,9 +339,6 @@ const UpiWatchCore = (function () {
     return Date.UTC(y, mo - 1, d);
   }
 
-  /**
-   * Add N calendar days to a YYYY-MM-DD date string.
-   */
   function addCalendarDaysIST(dateStr, days) {
     const ms = parseDateKeyUTC(dateStr);
     if (ms === null) return null;
@@ -357,9 +352,6 @@ const UpiWatchCore = (function () {
     );
   }
 
-  /**
-   * Signed calendar days between two YYYY-MM-DD strings: (end - start).
-   */
   function calendarDaysBetweenIST(startDateStr, endDateStr) {
     const s = parseDateKeyUTC(startDateStr);
     const e = parseDateKeyUTC(endDateStr);
@@ -367,94 +359,188 @@ const UpiWatchCore = (function () {
     return Math.round((e - s) / MS_PER_DAY);
   }
 
-  /**
-   * Parse Indian bank date formats from email body:
-   *  - DD-MMM-YY / DD MMM YYYY / DDMMMYY (e.g., 28-Dec-26, 28 Dec 2026, 17Jan26)
-   *  - DD-MM-YY / DD/MM/YYYY (anchored after "on " / "date" / "dated")
-   *  - YYYY-MM-DD (anchored after "on " / "date")
-   * Bounds result within [-45, +2] days of emailDateIST when provided so footer/policy dates never leak in.
-   */
-  function parseBodyDateIST(text, emailDateIST) {
-    const candidates = [];
-
-    // 1) DD-MMM-YYYY, DD-MMM-YY, DD MMM YYYY, or compact SBI DDMMMYY (17Jan26)
-    const namedRe = /\b(\d{1,2})[\s\-\/]?(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*[\s\-\/]?(\d{2,4})\b/gi;
-    let m;
-    while ((m = namedRe.exec(text)) !== null) {
+  function parseSingleDateToken(rawToken) {
+    const s = String(rawToken || '').trim();
+    let m = /^(\d{1,2})[\s\-\/]?(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*[\s\-\/]?(\d{2,4})$/i.exec(s);
+    if (m) {
       const day = Number(m[1]);
       const mon = MONTH_MAP[m[2].toLowerCase().slice(0, 3)];
       let year = Number(m[3]);
       if (year < 100) year += 2000;
       if (mon && isValidCalendarDate(year, mon, day)) {
-        candidates.push(year + '-' + pad2(mon) + '-' + pad2(day));
+        return year + '-' + pad2(mon) + '-' + pad2(day);
       }
+      return null;
     }
 
-    // 2) ISO YYYY-MM-DD after "on" / "date"
-    const isoRe = /(?:\bon\b|\bdate(?:\s*&\s*time)?\b[:\s-]*|\bdated?\b[:\s-]*)\s*(\d{4})[\-\/](\d{1,2})[\-\/](\d{1,2})\b/gi;
-    while ((m = isoRe.exec(text)) !== null) {
+    m = /^(\d{4})[\-\/](\d{1,2})[\-\/](\d{1,2})$/.exec(s);
+    if (m) {
       const year = Number(m[1]);
       const mon = Number(m[2]);
       const day = Number(m[3]);
       if (isValidCalendarDate(year, mon, day)) {
-        candidates.push(year + '-' + pad2(mon) + '-' + pad2(day));
+        return year + '-' + pad2(mon) + '-' + pad2(day);
       }
+      return null;
     }
 
-    // 3) DD-MM-YY or DD-MM-YYYY or DD/MM/YY anchored after "on" / "date" / "dated"
-    const numRe = /(?:\bon\b|\bdate(?:\s*&\s*time)?\b[:\s-]*|\bdated?\b[:\s-]*)\s*(\d{1,2})[\-\/](\d{1,2})[\-\/](\d{2,4})\b/gi;
-    while ((m = numRe.exec(text)) !== null) {
+    m = /^(\d{1,2})[\-\/](\d{1,2})[\-\/](\d{2,4})$/.exec(s);
+    if (m) {
       const day = Number(m[1]);
       const mon = Number(m[2]);
       let year = Number(m[3]);
       if (year < 100) year += 2000;
       if (isValidCalendarDate(year, mon, day)) {
-        candidates.push(year + '-' + pad2(mon) + '-' + pad2(day));
+        return year + '-' + pad2(mon) + '-' + pad2(day);
+      }
+    }
+    return null;
+  }
+
+  const DATE_TOKEN_SRC =
+    '(?:\\d{1,2}[\\s\\-\\/]?(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*[\\s\\-\\/]?\\d{2,4}|\\d{4}[\\-\\/]\\d{1,2}[\\-\\/]\\d{1,2}|\\d{1,2}[\\-\\/]\\d{1,2}[\\-\\/]\\d{2,4})';
+
+  /**
+   * Extract the transaction date in IST from an email body without letting footer/policy
+   * dates (e.g., "Effective 01 Jan 2027") or original debit dates on reversal emails leak in.
+   */
+  function parseBodyDateIST(text, emailDateIST, txnType) {
+    const src = String(text || '');
+    const isReversalOrComp = txnType === 'REVERSAL' || txnType === 'COMPENSATION_CREDIT' || txnType === 'REFUND';
+
+    function withinWindow(iso) {
+      if (!iso) return false;
+      if (!emailDateIST) return true;
+      const diff = calendarDaysBetweenIST(iso, emailDateIST);
+      return diff >= -2 && diff <= 45;
+    }
+
+    // 1. For REVERSAL / REFUND / COMPENSATION_CREDIT: only accept a date explicitly anchored
+    //    to the reversal/credit event itself; otherwise trust emailDateIST directly.
+    if (isReversalOrComp) {
+      const revAnchorRe = new RegExp(
+        '(?:reversed(?:\\s+and\\s+credited)?|credited(?:\\s+back)?|refunded|processed)[^.\\n]{0,90}?\\bon\\s+(' +
+          DATE_TOKEN_SRC +
+          ')\\b',
+        'gi'
+      );
+      let m;
+      const revMatches = [];
+      while ((m = revAnchorRe.exec(src)) !== null) {
+        const before = src.slice(Math.max(0, m.index - 25), m.index);
+        if (/\b(?:original|failed\s+on|dated|effective|circular)\b/i.test(before)) continue;
+        const iso = parseSingleDateToken(m[1]);
+        if (iso && withinWindow(iso)) revMatches.push(iso);
+      }
+      if (revMatches.length) {
+        // If multiple credit dates exist, pick the latest date <= emailDateIST
+        revMatches.sort();
+        return revMatches[revMatches.length - 1];
+      }
+      return emailDateIST || null;
+    }
+
+    // 2. For DEBIT / FAILED / CREDIT: prefer dates anchored directly to transaction wording
+    const txnAnchorRe = new RegExp(
+      '(?:debited|debit\\s+by\\s+transfer|credited|transferred|paid|sent|failed|date(?:\\s*&\\s*time)?\\s*[:\\-])[^\\n]{0,120}?(?:\\bon\\s+|[:\\-]\\s*)?(' +
+        DATE_TOKEN_SRC +
+        ')\\b',
+      'gi'
+    );
+    let m;
+    while ((m = txnAnchorRe.exec(src)) !== null) {
+      const prefix = src.slice(Math.max(0, m.index - 35), m.index + m[0].length - m[1].length);
+      if (/\b(?:effective|w\.?\s*e\.?\s*f\.?|circular|policy|terms|notice)\b/i.test(prefix)) continue;
+      const iso = parseSingleDateToken(m[1]);
+      if (iso && withinWindow(iso)) {
+        return iso;
+      }
+    }
+
+    // 3. Fallback: scan remaining anchored dates in text order (skipping policy/effective context)
+    const fallbackRe = new RegExp(
+      '(?:\\bon\\b|\\bdate(?:\\s*&\\s*time)?\\b[:\\s-]*|\\bdated?\\b[:\\s-]*)\\s*(' +
+        DATE_TOKEN_SRC +
+        ')\\b|\\b(\\d{1,2}[\\s\\-\\/]?(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*[\\s\\-\\/]?\\d{2,4})\\b',
+      'gi'
+    );
+    const candidates = [];
+    while ((m = fallbackRe.exec(src)) !== null) {
+      const token = m[1] || m[2];
+      const before = src.slice(Math.max(0, m.index - 40), m.index);
+      if (/\b(?:effective|w\.?\s*e\.?\s*f\.?|circular|policy|terms|notice|revised|notification)\b/i.test(before)) {
+        continue;
+      }
+      const iso = parseSingleDateToken(token);
+      if (iso && withinWindow(iso)) {
+        candidates.push(iso);
       }
     }
 
     if (!candidates.length) return null;
-
     if (emailDateIST) {
-      for (let i = 0; i < candidates.length; i++) {
-        const diff = calendarDaysBetweenIST(candidates[i], emailDateIST);
-        // Valid txn date is typically same day up to 45 days before alert delivery (never >2d in future)
-        if (diff >= -2 && diff <= 45) {
-          return candidates[i];
-        }
-      }
-      return null;
+      // Pick the valid candidate closest to emailDateIST
+      candidates.sort(function (a, b) {
+        return (
+          Math.abs(calendarDaysBetweenIST(a, emailDateIST)) -
+          Math.abs(calendarDaysBetweenIST(b, emailDateIST))
+        );
+      });
     }
-
     return candidates[0];
   }
 
   /* --------------------------------------------------------------------------
-   * Bank Identification & Spoof Protection
+   * Bank Identification & Spoof Protection (RFC 5322 Strict)
    * ------------------------------------------------------------------------*/
 
+  /**
+   * Extract the true RFC 5322 sender address safely:
+   * - Strips quoted display names ("...") and comments ((...)) first so
+   *   `From: <attacker@evil.com> (<alerts@hdfcbank.net>)` and
+   *   `"alerts@hdfcbank.net" <scammer@evil.com>` never spoof a verified bank.
+   * - Rejects headers containing multiple `<...>` angle-bracket addresses.
+   */
   function extractEmailAddress(fromHeader) {
     if (!fromHeader) return '';
-    const str = String(fromHeader);
-    // Always honor RFC 5322 angle-bracket address first to defeat display-name spoofing:
-    // e.g. `"alerts@hdfcbank.net" <scammer@evil.com>` -> extracts `scammer@evil.com`
+    let str = String(fromHeader);
+
+    // Strip escaped characters inside quotes, then quoted display strings
+    str = str.replace(/"(?:\\.|[^"\\])*"/g, ' ');
+
+    // Iteratively strip RFC 5322 parenthesized comments (handles nested comments)
+    let prev = '';
+    for (let guard = 0; guard < 6 && str !== prev; guard++) {
+      prev = str;
+      str = str.replace(/\([^()]*\)/g, ' ');
+    }
+
     const angles = str.match(/<([^>\s]+@[^>\s]+)>/g);
     if (angles && angles.length) {
-      const last = angles[angles.length - 1];
-      return last.slice(1, -1).toLowerCase().trim();
+      if (angles.length > 1) {
+        // Ambiguous/malformed multiple angle-addr header -> refuse
+        return '';
+      }
+      return angles[0].slice(1, -1).toLowerCase().trim();
     }
-    const bare = str.match(/([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/);
-    return bare ? bare[1].toLowerCase().trim() : '';
+
+    const bare = str.match(/\b([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})\b/g);
+    if (bare && bare.length === 1) {
+      return bare[0].toLowerCase().trim();
+    }
+    return '';
   }
 
   function domainMatches(host, allowedDomain) {
-    return host === allowedDomain || host.endsWith('.' + allowedDomain);
+    if (!host || !allowedDomain) return false;
+    if (host === allowedDomain) return true;
+    const suffix = '.' + allowedDomain;
+    if (!host.endsWith(suffix)) return false;
+    // Allow only known transactional bank subdomain prefixes (e.g. alerts.sbi.co.in, mail.hdfcbank.net)
+    const sub = host.slice(0, host.length - suffix.length);
+    return ALLOWED_ALERT_SUBDOMAINS.has(sub);
   }
 
-  /**
-   * Detect bank strictly by verified sender domain first; optionally fall back to text
-   * only when `allowTextFallback` is true (e.g. interactive paste simulator with no From header).
-   */
   function detectBank(fromHeader, subject, body, allowTextFallback) {
     const email = extractEmailAddress(fromHeader);
     if (email) {
@@ -467,8 +553,12 @@ const UpiWatchCore = (function () {
           }
         }
       }
-      // Sender exists but does NOT match known official bank domains
       return { bankId: 'OTHER', bankName: 'Unknown Sender', senderVerified: false, senderEmail: email };
+    }
+
+    // If a non-empty From header existed but failed RFC 5322 extraction (e.g. spoofed multiple angles), reject!
+    if (fromHeader && String(fromHeader).trim() && !allowTextFallback) {
+      return { bankId: 'OTHER', bankName: 'Malformed Sender', senderVerified: false, senderEmail: '' };
     }
 
     if (allowTextFallback) {
@@ -504,9 +594,10 @@ const UpiWatchCore = (function () {
 
   /**
    * Build Gmail search query covering all selected banks (legacy + official .bank.in domains).
-   * Optionally excludes already-synced threads (`excludeLabel`) to keep Gmail API quota near zero!
+   * Supports rolling epoch cursors (`afterEpochSec`, `beforeEpochSec`) so grouped bank threads
+   * are NEVER dropped by thread-scoped `-label:` exclusions.
    */
-  function buildGmailSearchQuery(bankIds, lookbackDays, excludeLabel) {
+  function buildGmailSearchQuery(bankIds, lookbackDays, optsOrExcludeLabel) {
     const ids = Array.isArray(bankIds) && bankIds.length ? bankIds : SUPPORTED_BANK_IDS;
     const domains = [];
     for (let i = 0; i < ids.length; i++) {
@@ -518,10 +609,35 @@ const UpiWatchCore = (function () {
       }
     }
     const fromClause = domains.length ? '(' + domains.join(' OR ') + ')' : '';
-    const keywordClause = '(UPI OR VPA OR "reference number" OR "Ref No" OR UTR OR reversal OR reversed OR "RBI" OR "compensation")';
-    const windowClause = lookbackDays > 0 ? 'newer_than:' + Math.ceil(lookbackDays) + 'd' : '';
-    const excludeClause = excludeLabel ? '-label:"' + excludeLabel + '"' : '';
-    return [fromClause, keywordClause, windowClause, excludeClause].filter(Boolean).join(' ');
+    const keywordClause =
+      '(UPI OR VPA OR "reference number" OR "Ref No" OR UTR OR RRN OR reversal OR reversed OR refund OR refunded OR "credited back" OR "RBI" OR "compensation")';
+
+    let windowClauses = [];
+    let excludeClause = '';
+
+    if (optsOrExcludeLabel && typeof optsOrExcludeLabel === 'object') {
+      if (optsOrExcludeLabel.afterEpochSec > 0) {
+        windowClauses.push('after:' + Math.floor(optsOrExcludeLabel.afterEpochSec));
+      }
+      if (optsOrExcludeLabel.beforeEpochSec > 0) {
+        windowClauses.push('before:' + Math.ceil(optsOrExcludeLabel.beforeEpochSec));
+      }
+      if (!windowClauses.length && lookbackDays > 0) {
+        windowClauses.push('newer_than:' + Math.ceil(lookbackDays) + 'd');
+      }
+      if (optsOrExcludeLabel.excludeLabel) {
+        excludeClause = '-label:"' + optsOrExcludeLabel.excludeLabel + '"';
+      }
+    } else {
+      if (lookbackDays > 0) {
+        windowClauses.push('newer_than:' + Math.ceil(lookbackDays) + 'd');
+      }
+      if (typeof optsOrExcludeLabel === 'string' && optsOrExcludeLabel) {
+        excludeClause = '-label:"' + optsOrExcludeLabel + '"';
+      }
+    }
+
+    return [fromClause, keywordClause].concat(windowClauses, excludeClause ? [excludeClause] : []).filter(Boolean).join(' ');
   }
 
   /* --------------------------------------------------------------------------
@@ -530,19 +646,64 @@ const UpiWatchCore = (function () {
 
   function normalizeText(raw) {
     if (!raw) return '';
-    return String(raw)
-      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-      .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<\/(p|div|tr|li|h\d)>/gi, '\n')
-      .replace(/<[^>]+>/g, ' ')
+    // Bound input size to prevent catastrophic regex backtracking on 2MB HTML newsletters
+    let text = String(raw);
+    if (text.length > MAX_RAW_BODY_CHARS) {
+      text = text.slice(0, MAX_RAW_BODY_CHARS);
+    }
+
+    const looksHtml = /<\/?(?:html|head|body|table|tr|td|th|div|p|br|span|style|script)\b/i.test(text);
+    if (looksHtml) {
+      text = text
+        .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
+        .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
+        // Preserve table key/value cell pairs (`<td>Amount</td><td>Rs. 250</td>` -> `Amount: Rs. 250`)
+        .replace(/<\/t[hd]>\s*<t[hd]\b[^>]*>/gi, ': ')
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<\/(p|div|tr|li|h\d|table)>/gi, '\n')
+        // Strip ONLY actual HTML tags — never plain-text `<= Rs. 500 ... ->` spans!
+        .replace(/<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^<>]{0,400})?\/?>/g, ' ');
+    }
+
+    return text
       .replace(/&nbsp;/gi, ' ')
       .replace(/&amp;/gi, '&')
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>')
       .replace(/&#8377;|&#x20B9;/gi, '₹')
       .replace(/\r\n/g, '\n')
       .replace(/[ \t]+/g, ' ')
       .replace(/\n{3,}/g, '\n\n')
       .trim();
+  }
+
+  /**
+   * Remove standard bank disclaimer/footer sentences so phrases like
+   * "In case of a failed UPI transaction..." or "P2P (T+1) / P2M (T+5)"
+   * do not poison transaction type or P2P/P2M classification.
+   */
+  function stripBoilerplateFooters(text) {
+    const lines = String(text || '').split('\n');
+    const kept = [];
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (!line) continue;
+      // Always keep lines that directly report an account debit, credit, reversal, or transaction info
+      const isTxnLine =
+        /\b(has\s+been\s+debited|is\s+debited|was\s+debited|debited\s+(?:from|via|by|for|on)|amount\s+debited|has\s+been\s+(?:successfully\s+)?credited|is\s+(?:successfully\s+)?credited|credited\s+to\s+your|auto[\s-]?reversal|reversed\s+and\s+credited|transaction\s+info|info\s*[:\-]\s*UPI|your\s+UPI\s+transaction\s+failed|beneficiary\s+(?:account\s+)?not\s+credited)\b/i.test(
+          line
+        );
+      if (
+        !isTxnLine &&
+        /^(?:Disclaimer|Important\s+Notice|Please\s+note|Note:|In\s+case\s+of\s+(?:a\s+)?failed|If\s+(?:this\s+transaction\s+was\s+not|not\s+done\s+by|you\s+have\s+not\s+authorized)|Effective\s+\d{1,2}[\s\-]|This\s+is\s+a\s+system[\s-]generated|For\s+any\s+(?:queries|dispute|assistance)|Warm\s+Regards|Best\s+Regards|Regards,)/i.test(
+          line
+        )
+      ) {
+        continue;
+      }
+      kept.push(line);
+    }
+    return kept.join('\n');
   }
 
   function parseAmountNumber(raw) {
@@ -563,8 +724,10 @@ const UpiWatchCore = (function () {
       if (!domain) continue;
       if (NON_VPA_EMAIL_DOMAINS.has(domain)) continue;
       if (
-        /\.(com|net|org|in|co\.in|edu|gov|io)$/i.test(domain) &&
-        !/(paytm|okaxis|okhdfcbank|okicici|oksbi|ybl|ibl|axl|upi|apl|ikwik|pingpay|fbl|jupiteraxis|waaxis|wahdfcbank|waicici|wasbi|sbi|hdfcbank|icici|axisbank|kotak|indus|federal|barodampay|aubank|yesbank|hsbc|slice|cred\.club)$/i.test(domain)
+        /\.(com|net|org|in|co\.in|edu|gov|io|co|ai|dev|app|me|xyz|info|biz|bank\.in)$/i.test(domain) &&
+        !/(paytm|okaxis|okhdfcbank|okicici|oksbi|okbizaxis|okbizicici|okbizhdfcbank|okbizsbi|ybl|ibl|axl|upi|apl|ikwik|pingpay|fbl|jupiteraxis|waaxis|wahdfcbank|waicici|wasbi|sbi|hdfcbank|icici|axisbank|kotak|indus|federal|barodampay|aubank|yesbank|hsbc|slice|cred\.club)$/i.test(
+          domain
+        )
       ) {
         continue;
       }
@@ -583,13 +746,18 @@ const UpiWatchCore = (function () {
       const afterVpa = text.match(
         new RegExp(
           escapedVpa +
-            '\\s+([A-Za-z0-9&.,\'\\-\\/ ]{2,60}?)(?=\\s+(?:on\\s+\\d|Your\\s+UPI|Ref|UTR|RRN|via\\s+UPI|\\.|\\n|$))',
+            '\\s+([A-Za-z0-9&.,\'\\-\\/ ]{2,60}?)(?=\\s+(?:on\\s+\\d|Your\\s+UPI|Ref|UTR|RRN|via\\s+UPI|is\\s+credited|has\\s+been|\\.|\\n|$))',
           'i'
         )
       );
       if (afterVpa && afterVpa[1]) {
         const cleaned = afterVpa[1].trim().replace(/\s+/g, ' ');
-        if (cleaned.length >= 2 && !/^(on|from|to|via|at|for|in|by)$/i.test(cleaned)) {
+        if (
+          cleaned.length >= 2 &&
+          !/^(?:on|from|to|via|at|for|in|by|is|was|is\s+credited|has\s+been\s+credited|was\s+credited|credited|debited|reversed|failed)$/i.test(
+            cleaned
+          )
+        ) {
           return cleaned;
         }
       }
@@ -614,9 +782,9 @@ const UpiWatchCore = (function () {
       return sbiTransfer[1].trim();
     }
 
-    // Pattern 4: Explicit label "Beneficiary Name: ..." / "Merchant: ..."
+    // Pattern 4: Explicit label "Beneficiary Name: ..." / "Merchant: ..." (bounded before trailing fields)
     const namedField = text.match(
-      /(?:Beneficiary(?:\s+Name)?|Merchant(?:\s+Name)?|Payee)\s*[:\-]\s*([A-Za-z0-9 .&'-]{2,55})/i
+      /(?:Beneficiary(?:\s+Name)?|Merchant(?:\s+Name)?|Payee)\s*[:\-]\s*([A-Za-z0-9 .&'-]{2,55}?)(?=\s*(?:\.|,|\n|Ref(?:erence)?|UTR|RRN|VPA|on\s+\d|$))/i
     );
     if (namedField && namedField[1]) {
       return namedField[1].trim();
@@ -624,13 +792,12 @@ const UpiWatchCore = (function () {
 
     // Pattern 5: "paid to <Name>"
     const paidTo = text.match(
-      /(?:paid|transferred|sent)\s+to\s+([A-Za-z0-9 .&'-]{2,45}?)(?=\s+(?:via|on|Ref|UTR|\.|,|\n|$))/i
+      /(?:paid|transferred|sent)\s+to\s+([A-Za-z0-9 .&'-]{2,45}?)(?=\s+(?:via|on|Ref|UTR|is\s+successful|\.|,|\n|$))/i
     );
     if (paidTo && paidTo[1] && !/^VPA\b/i.test(paidTo[1])) {
       return paidTo[1].trim();
     }
 
-    // Fallback: humanize VPA prefix
     if (vpa) {
       return vpa.split('@')[0].replace(/[._-]+/g, ' ').trim();
     }
@@ -638,12 +805,9 @@ const UpiWatchCore = (function () {
     return 'Unknown';
   }
 
-  /**
-   * Extract masked account trailing 3–4 digits (ICICI often masks as XX123; HDFC/SBI/Axis use **1234 / XX1234 / X1690).
-   */
   function extractAccountLast4(text) {
     const patterns = [
-      /(?:account|a\/c|acct\.?|ac)\s*(?:no\.?|number|ending(?:\s+with|\s+in)?)?\s*[*xX#\-]*?(\d{3,4})\b/i,
+      /\b(?:account|a\/c|acct\.?|ac)\b\s*(?:no\.?|number|ending(?:\s+with|\s+in)?)?[\s:*xX#\-]*?(\d{3,4})\b/i,
       /\*\*(\d{3,4})\b/,
       /\bX{1,8}(\d{3,4})\b/i
     ];
@@ -654,35 +818,69 @@ const UpiWatchCore = (function () {
     return '';
   }
 
-  function extractUtr(text) {
+  /**
+   * Extract ALL 12-digit UPI UTR / RRN reference numbers in text order.
+   * Reversal emails often print a new reversal RRN first and the original debit UTR second.
+   */
+  function extractAllUtrs(text) {
+    const seen = new Set();
+    const out = [];
     const patterns = [
-      /(?:UPI\s+(?:transaction\s+)?reference\s+(?:number|no\.?)|transaction\s+reference\s+(?:number|no\.?)|reversal\s+reference\s+(?:number|no\.?)|UPI\s+Ref(?:erence)?\s*(?:No\.?|Number|#)?|Ref(?:erence)?\s*(?:No\.?|Number|#)|UTR(?:\s*(?:No\.?|Number))?|RRN)\s*(?:is|:|-)?\s*(\d{12})\b/i,
-      /UPI\/(?:(?:P2[AM]|REV|CR|DR)\/)?(\d{12})\b/i,
-      /REV[\-\/]UPI[\-\/](\d{12})\b/i,
-      /\bRef\s+(\d{12})\b/i
+      /(?:original\s+(?:UPI\s+)?(?:Ref(?:erence)?\.?|UTR|RRN)|UPI\s+(?:transaction\s+)?reference\s+(?:number|no\.?)|transaction\s+reference\s+(?:number|no\.?)|reversal\s+reference\s+(?:number|no\.?)|UPI\s+Ref\.?(?:erence)?\s*(?:No\.?|Number|#)?|Ref\.?(?:erence)?\s*(?:No\.?|Number|#)|UTR(?:\s*(?:No\.?|Number))?|RRN)\s*(?:is|:|-)?\s*(\d{12})\b/gi,
+      /UPI\/(?:(?:P2[AM]|REV|CR|DR)\/)?(\d{12})\b/gi,
+      /REV[\-\/]UPI[\-\/](\d{12})\b/gi,
+      /\bRef\.?\s+(\d{12})\b/gi
     ];
     for (let i = 0; i < patterns.length; i++) {
-      const m = text.match(patterns[i]);
-      if (m && m[1]) return m[1];
+      let m;
+      while ((m = patterns[i].exec(text)) !== null) {
+        if (m[1] && !seen.has(m[1])) {
+          seen.add(m[1]);
+          out.push(m[1]);
+        }
+      }
     }
-    return '';
+    return out;
   }
 
-  function classifyCategory(vpa, counterparty, bodyText) {
+  function extractUtr(text) {
+    const all = extractAllUtrs(text);
+    return all.length ? all[0] : '';
+  }
+
+  function classifyCategoryDetailed(vpa, counterparty, nonFooterText) {
     const combined = (vpa || '') + ' ' + (counterparty || '');
-    if (/\bP2M\b|merchant\s+payment|POS\s+transaction/i.test(bodyText || '')) {
-      return 'P2M';
+    const text = nonFooterText || '';
+
+    // Check explicit UPI rail codes first (`UPI/P2M/...` or `UPI/P2P/...` / `UPI/P2A/...`)
+    if (/UPI\/P2M\b/i.test(text)) {
+      return { category: 'P2M', confidence: 'EXPLICIT' };
     }
-    if (/\b(P2P|P2A)\b/i.test(bodyText || '')) {
-      return 'P2P';
+    if (/UPI\/(?:P2P|P2A)\b/i.test(text)) {
+      return { category: 'P2P', confidence: 'EXPLICIT' };
     }
+
+    // Check non-footer explicit wording only if it does NOT mention both P2P and P2M (TAT notice)
+    const mentionsP2M = /\bP2M\b|merchant\s+payment|POS\s+transaction/i.test(text);
+    const mentionsP2P = /\b(?:P2P|P2A)\b/i.test(text);
+    if (mentionsP2M && !mentionsP2P) {
+      return { category: 'P2M', confidence: 'EXPLICIT' };
+    }
+    if (mentionsP2P && !mentionsP2M) {
+      return { category: 'P2P', confidence: 'EXPLICIT' };
+    }
+
     for (let i = 0; i < MERCHANT_VPA_PATTERNS.length; i++) {
-      if (MERCHANT_VPA_PATTERNS[i].test(vpa || '')) return 'P2M';
+      if (MERCHANT_VPA_PATTERNS[i].test(vpa || '')) {
+        return { category: 'P2M', confidence: 'MERCHANT_RULE' };
+      }
     }
     for (let i = 0; i < MERCHANT_NAME_PATTERNS.length; i++) {
-      if (MERCHANT_NAME_PATTERNS[i].test(combined)) return 'P2M';
+      if (MERCHANT_NAME_PATTERNS[i].test(combined)) {
+        return { category: 'P2M', confidence: 'MERCHANT_RULE' };
+      }
     }
-    return 'P2P';
+    return { category: 'P2P', confidence: 'INFERRED' };
   }
 
   /**
@@ -716,47 +914,69 @@ const UpiWatchCore = (function () {
       return null;
     }
 
-    // Must contain UPI / VPA / RBI TAT compensation signal (or SBI UPI Ref No transfer)
+    const coreText = stripBoilerplateFooters(fullText) || fullText;
+    const utrs = extractAllUtrs(fullText);
+
+    // UPI / VPA / Reversal-with-12-digit-UTR / RBI compensation signal
     const hasUpiSignal =
       /\b(UPI|VPA|Unified\s+Payments)\b/i.test(fullText) ||
       Boolean(extractVpa(fullText)) ||
-      (/\b(transfer\s+to|trf\s+to)\b/i.test(fullText) && /\bRef\s*(?:No\.?)?\s*\d{12}\b/i.test(fullText));
+      (/\b(transfer\s+to|trf\s+to|reversal|auto[\s-]?reversal|REV[\-\/])\b/i.test(fullText) && utrs.length > 0);
     const hasRbiCompSignal =
-      /\b(RBI|TAT|harmonisation|compensation|penalty)\b/i.test(fullText) &&
-      /\b(delayed|failed\s+(?:UPI|transaction)|auto[\s-]?reversal)\b/i.test(fullText);
+      /\b(?:RBI|TAT|harmonisation|suo[\s-]?motu)\b/i.test(coreText) &&
+      /\b(?:compensation|penalty)\b/i.test(coreText) &&
+      /\b(?:delayed|failed\s+(?:UPI|transaction)|auto[\s-]?reversal|TAT)\b/i.test(coreText);
 
     if (!hasUpiSignal && !hasRbiCompSignal) {
       return null;
     }
 
-    // Classify transaction type & extract amount with strict directional anchoring
+    // Remove balance figures & "Rs. 100/day" rule citations when extracting fallback amounts
+    const amountSafeText = coreText
+      .replace(/(?:available|avail\.?|closing|clear(?:ed)?)\s+bal(?:ance)?\s*(?:is|:|-)?\s*(?:Rs\.?|INR|₹)?\s*[\d,]+(?:\.\d{1,2})?/gi, ' ')
+      .replace(/(?:Rs\.?|INR|₹)\s*100(?:\.00)?\s*(?:\/|per\s+)calendar\s*day/gi, ' ')
+      .replace(/(?:Rs\.?|INR|₹)\s*100(?:\.00)?\s*(?:\/|per\s+)day/gi, ' ');
+
     let type = null;
     let amount = null;
 
     const CURR = '(?:Rs\\.?|INR|₹)\\s*([\\d,]+(?:\\.\\d{1,2})?)';
 
-    // 1. RBI suo-motu ₹100/day compensation credit
-    if (hasRbiCompSignal && /\bcredited\b/i.test(fullText)) {
-      const m = fullText.match(new RegExp(CURR, 'i'));
-      if (m) {
-        type = 'COMPENSATION_CREDIT';
-        amount = parseAmountNumber(m[1]);
+    // 1. RBI suo-motu ₹100/day compensation credit (must NOT be principal auto-reversal)
+    const isPrincipalReversal =
+      /\b(?:auto[\s-]?reversal\s+(?:of|credited|processed|for)|reversed\s+and\s+credited|reversal\s+of\s+(?:Rs\.?|INR|₹)|amount\s+has\s+been\s+reversed|REV[\-\/]UPI|UPI[\-\/]REV)\b/i.test(
+        coreText
+      );
+    if (hasRbiCompSignal && !isPrincipalReversal && /\bcredited\b/i.test(coreText)) {
+      const compPatterns = [
+        new RegExp(CURR + '\\s+(?:has\\s+been|is|was)?\\s*(?:successfully\\s+)?credited', 'i'),
+        new RegExp('(?:compensation|penalty)\\s+(?:of|amount|credit)?\\s*[:\\-]?\\s*' + CURR, 'i'),
+        new RegExp('credited[^\\n]{0,40}?' + CURR, 'i')
+      ];
+      for (let i = 0; i < compPatterns.length; i++) {
+        const m = amountSafeText.match(compPatterns[i]);
+        if (m && m[1]) {
+          type = 'COMPENSATION_CREDIT';
+          amount = parseAmountNumber(m[1]);
+          break;
+        }
       }
     }
 
-    // 2. Reversal / Refund credit (must check before generic CREDIT and DEBIT)
+    // 2. Explicit Failed-UPI Auto-Reversal (strictly distinct from generic merchant order refunds!)
     if (!type) {
       const reversalPatterns = [
-        new RegExp(CURR + '\\s+(?:has\\s+been|is|was)?\\s*(?:auto[\\s-]?)?(?:reversed|refunded|credited\\s+back)', 'i'),
-        new RegExp('(?:auto[\\s-]?reversal|reversal|refund)\\s+(?:of\\s+)?' + CURR, 'i'),
+        new RegExp(CURR + '\\s+(?:has\\s+been|is|was)?\\s*(?:auto[\\s-]?)?(?:reversed|credited\\s+back)', 'i'),
+        new RegExp('(?:auto[\\s-]?reversal|reversal)\\s+(?:of\\s+)?(?:UPI\\s+(?:txn|transaction)\\s+(?:debited[^\\n]{0,60}?of\\s+)?)?' + CURR, 'i'),
         new RegExp('(?:REV[\\-\\/]UPI|UPI[\\-\\/]REV)[\\s\\S]{0,140}?' + CURR, 'i'),
         new RegExp(CURR + '[\\s\\S]{0,140}?(?:REV[\\-\\/]UPI|UPI[\\-\\/]REV)', 'i'),
         new RegExp('(?:failed\\s+UPI|UPI\\s+reversal|transaction\\s+reversal)[\\s\\S]{0,160}?' + CURR + '[\\s\\S]{0,80}?credited', 'i'),
-        new RegExp(CURR + '[\\s\\S]{0,100}?(?:credited\\s+to\\s+(?:your\\s+)?(?:[A-Za-z]+\\s+Bank\\s+)?(?:account|a\\/c))[\\s\\S]{0,120}?(?:reversal|refund|failed\\s+UPI|unsuccessful)', 'i'),
-        new RegExp('(?:reversal|refund|failed\\s+UPI)[\\s\\S]{0,120}?(?:credited\\s+to\\s+(?:your\\s+)?(?:[A-Za-z]+\\s+Bank\\s+)?(?:account|a\\/c))[\\s\\S]{0,80}?' + CURR, 'i')
+        new RegExp(CURR + '[\\s\\S]{0,100}?(?:credited\\s+(?:back\\s+)?to\\s+(?:your\\s+)?(?:[A-Za-z0-9 ]{0,35})?(?:account|a\\/c)|credited\\s+towards\\s+reversal)[\\s\\S]{0,120}?(?:reversal|failed\\s+(?:UPI|transaction)|unsuccessful)', 'i'),
+        new RegExp('(?:reversal|failed\\s+(?:UPI|transaction))[\\s\\S]{0,120}?(?:credited\\s+to\\s+(?:your\\s+)?(?:[A-Za-z0-9 ]{0,35})?(?:account|a\\/c))[\\s\\S]{0,80}?' + CURR, 'i'),
+        new RegExp(CURR + '\\s+(?:has\\s+been|is|was)?\\s*credited\\s+towards\\s+(?:auto[\\s-]?)?reversal', 'i')
       ];
       for (let i = 0; i < reversalPatterns.length; i++) {
-        const m = fullText.match(reversalPatterns[i]);
+        const m = amountSafeText.match(reversalPatterns[i]);
         if (m && m[1]) {
           type = 'REVERSAL';
           amount = parseAmountNumber(m[1]);
@@ -765,43 +985,84 @@ const UpiWatchCore = (function () {
       }
     }
 
-    // 3. Explicit failed/declined UPI debit (money debited, NOT yet reversed)
+    // 3. Generic Merchant Order Refund / Return (NOT an automatic failed-UPI RBI penalty trigger)
     if (!type) {
-      const looksFailed =
-        /\b(UPI\s+transaction\s+failed|failed\s+UPI|transaction\s+(?:has\s+)?failed|unsuccessful\s+UPI|could\s+not\s+be\s+completed|beneficiary\s+(?:account\s+)?not\s+credited)\b/i.test(
-          fullText
-        ) &&
-        !/\b(successfully\s+reversed|has\s+been\s+credited\s+back|amount\s+has\s+been\s+reversed|successfully\s+credited\s+to\s+your\s+account)\b/i.test(
-          fullText
-        );
-      if (looksFailed) {
-        const m = fullText.match(new RegExp(CURR, 'i'));
+      const refundPatterns = [
+        new RegExp(CURR + '\\s+(?:has\\s+been|is|was)?\\s*refunded', 'i'),
+        new RegExp('refund\\s+(?:of\\s+)?' + CURR, 'i'),
+        new RegExp(CURR + '[\\s\\S]{0,100}?credited\\s+to\\s+(?:your\\s+)?(?:[A-Za-z0-9 ]{0,35})?(?:account|a\\/c)[\\s\\S]{0,100}?refund', 'i'),
+        new RegExp('refund[\\s\\S]{0,100}?credited\\s+to\\s+(?:your\\s+)?(?:[A-Za-z0-9 ]{0,35})?(?:account|a\\/c)[\\s\\S]{0,80}?' + CURR, 'i')
+      ];
+      for (let i = 0; i < refundPatterns.length; i++) {
+        const m = amountSafeText.match(refundPatterns[i]);
         if (m && m[1]) {
-          type = 'FAILED';
+          // Only promote to REVERSAL if the email also explicitly mentions failed/unsuccessful UPI
+          type = /\b(?:failed\s+(?:UPI|transaction)|unsuccessful\s+UPI|auto[\s-]?reversal)\b/i.test(coreText)
+            ? 'REVERSAL'
+            : 'REFUND';
           amount = parseAmountNumber(m[1]);
+          break;
         }
       }
     }
 
-    // 4. Directional DEBIT (anchored to user's account so "beneficiary credited" never fools it!)
+    // 4. Explicit failed UPI debit (MUST verify account was debited & exclude wrong PIN / low balance!)
     if (!type) {
+      const nonDebitFailure =
+        /\b(not\s+debited|no\s+amount\s+(?:has\s+been\s+)?(?:debited|deducted)|account\s+(?:was|is|has)\s+not\s+(?:been\s+)?debited|insufficient\s+(?:funds|balance)|(?:wrong|incorrect|invalid)\s+(?:UPI\s+)?PIN|PIN\s+attempts?\s+exceeded)\b/i.test(
+          coreText
+        );
+      const looksFailed =
+        !nonDebitFailure &&
+        /\b(UPI\s+transaction\s+failed|failed\s+UPI|transaction\s+(?:has\s+)?failed|unsuccessful\s+UPI|could\s+not\s+be\s+completed|beneficiary\s+(?:account\s+)?not\s+credited)\b/i.test(
+          coreText
+        ) &&
+        /\b(debited|deducted|reversal\s+(?:is\s+)?(?:under\s+process|pending|initiated)|will\s+be\s+reversed|beneficiary\s+(?:account\s+)?not\s+credited)\b/i.test(
+          coreText
+        ) &&
+        !/\b(successfully\s+reversed|has\s+been\s+credited\s+back|amount\s+has\s+been\s+reversed|successfully\s+credited\s+to\s+your\s+account)\b/i.test(
+          coreText
+        );
+
+      if (looksFailed) {
+        const failedAmtPatterns = [
+          new RegExp('(?:failed|unsuccessful)[^\\n]{0,40}?' + CURR, 'i'),
+          new RegExp(CURR + '[^\\n]{0,40}?(?:debited|deducted|failed|could\\s+not\\s+be\\s+completed)', 'i'),
+          new RegExp('(?:debited|deducted)[^\\n]{0,40}?' + CURR, 'i'),
+          new RegExp(CURR, 'i')
+        ];
+        for (let i = 0; i < failedAmtPatterns.length; i++) {
+          const m = amountSafeText.match(failedAmtPatterns[i]);
+          if (m && m[1]) {
+            type = 'FAILED';
+            amount = parseAmountNumber(m[1]);
+            break;
+          }
+        }
+      }
+    }
+
+    // 5. Directional DEBIT (anchored to user's account; never matches reversal wording)
+    if (!type && !isPrincipalReversal) {
       const debitPatterns = [
         new RegExp(
-          CURR + '\\s+(?:has\\s+been|is|was)?\\s*debited\\s+from\\s+(?:your\\s+)?(?:[A-Za-z ]{0,25})?(?:account|a\\/c|ac\\b)',
+          CURR + '\\s+(?:has\\s+been|is|was)?\\s*debited\\s+(?:via\\s+UPI\\s+)?from\\s+(?:your\\s+)?(?:[A-Za-z0-9 ]{0,45})?(?:account|a\\/c|ac\\b)',
           'i'
         ),
         new RegExp(
-          '(?:your\\s+)?(?:[A-Za-z ]{0,25})?(?:account|a\\/c|ac\\b)\\s*(?:no\\.?|number|ending(?:\\s+with|\\s+in)?)?\\s*[*xX#\\d]{2,}\\s*(?:[-–—]\\s*)?(?:has\\s+been|is|was|has\\s+a)?\\s*(?:debited|debit\\s+by\\s+transfer)\\s*(?:by|for|with|of)?\\s*' +
+          '(?:your\\s+)?(?:[A-Za-z0-9 ]{0,45})?(?:account|a\\/c|ac\\b)\\s*(?:no\\.?|number|ending(?:\\s+with|\\s+in)?)?\\s*[*xX#\\d]{2,}\\s*(?:[-–—]\\s*)?(?:has\\s+been|is|was|has\\s+a)?\\s*(?:debited|debit\\s+by\\s+transfer)\\s*(?:on\\s+' +
+            DATE_TOKEN_SRC +
+            '\\s*)?(?:by|for|with|of)?\\s*' +
             CURR,
           'i'
         ),
         new RegExp('Amount\\s+Debited\\s*[:\\-]\\s*' + CURR, 'i'),
-        new RegExp('debited\\s+(?:from|by|for|with)\\s+(?:your\\s+)?(?:account|a\\/c)?[^\\n]{0,40}?' + CURR, 'i'),
-        new RegExp('(?:Sent|Paid)\\s+' + CURR + '\\s+(?:from|via|to)', 'i'),
+        new RegExp('debited\\s+(?:from|via\\s+UPI\\s+from|by|for|with)\\s+(?:your\\s+)?(?:[A-Za-z0-9 ]{0,40})?(?:account|a\\/c)?[^\\n]{0,45}?' + CURR, 'i'),
+        new RegExp('(?:UPI\\s+payment\\s+of|Sent|Paid)\\s+' + CURR + '\\s+(?:from|via|to)', 'i'),
         new RegExp(CURR + '\\s+(?:has\\s+been\\s+)?(?:sent|paid|deducted)\\s+(?:from|via|to)', 'i')
       ];
       for (let i = 0; i < debitPatterns.length; i++) {
-        const m = fullText.match(debitPatterns[i]);
+        const m = amountSafeText.match(debitPatterns[i]);
         if (m && m[1]) {
           type = 'DEBIT';
           amount = parseAmountNumber(m[1]);
@@ -810,15 +1071,17 @@ const UpiWatchCore = (function () {
       }
     }
 
-    // 5. Directional CREDIT (anchored to user's account)
+    // 6. Directional CREDIT (anchored to user's account)
     if (!type) {
       const creditPatterns = [
         new RegExp(
-          CURR + '\\s+(?:has\\s+been|is|was)?\\s*(?:successfully\\s+)?credited\\s+to\\s+(?:your\\s+)?(?:[A-Za-z ]{0,25})?(?:account|a\\/c|ac\\b)',
+          CURR + '\\s+(?:has\\s+been|is|was)?\\s*(?:successfully\\s+)?credited\\s+(?:via\\s+UPI\\s+)?to\\s+(?:your\\s+)?(?:[A-Za-z0-9 ]{0,45})?(?:account|a\\/c|ac\\b)',
           'i'
         ),
         new RegExp(
-          '(?:your\\s+)?(?:[A-Za-z ]{0,25})?(?:account|a\\/c|ac\\b)\\s*(?:no\\.?|number|ending(?:\\s+with|\\s+in)?)?\\s*[*xX#\\d]{2,}\\s*(?:[-–—]\\s*)?(?:has\\s+been|is|was)?\\s*(?:successfully\\s+)?credited\\s+(?:by|for|with)?\\s*' +
+          '(?:your\\s+)?(?:[A-Za-z0-9 ]{0,45})?(?:account|a\\/c|ac\\b)\\s*(?:no\\.?|number|ending(?:\\s+with|\\s+in)?)?\\s*[*xX#\\d]{2,}\\s*(?:[-–—]\\s*)?(?:has\\s+been|is|was)?\\s*(?:successfully\\s+)?credited\\s*(?:on\\s+' +
+            DATE_TOKEN_SRC +
+            '\\s*)?(?:by|for|with)?\\s*' +
             CURR,
           'i'
         ),
@@ -826,7 +1089,7 @@ const UpiWatchCore = (function () {
         new RegExp('Received\\s+' + CURR + '\\s+(?:in|into|from)', 'i')
       ];
       for (let i = 0; i < creditPatterns.length; i++) {
-        const m = fullText.match(creditPatterns[i]);
+        const m = amountSafeText.match(creditPatterns[i]);
         if (m && m[1]) {
           type = 'CREDIT';
           amount = parseAmountNumber(m[1]);
@@ -840,13 +1103,13 @@ const UpiWatchCore = (function () {
     const vpa = extractVpa(fullText);
     const counterparty = extractCounterparty(fullText, vpa);
     const accountLast4 = extractAccountLast4(fullText);
-    const utr = extractUtr(fullText);
-    const category = classifyCategory(vpa, counterparty, fullText);
+    const utr = utrs.length ? utrs[0] : '';
+    const catInfo = classifyCategoryDetailed(vpa, counterparty, coreText);
 
     const emailDateObj = input.date ? new Date(input.date) : new Date();
     const emailTimestampMs = isNaN(emailDateObj.getTime()) ? Date.now() : emailDateObj.getTime();
     const emailDateIST = toISTDateString(emailTimestampMs);
-    const bodyDateIST = parseBodyDateIST(fullText, emailDateIST);
+    const bodyDateIST = parseBodyDateIST(coreText, emailDateIST, type);
     const txnDateIST = bodyDateIST || emailDateIST;
 
     return {
@@ -856,14 +1119,16 @@ const UpiWatchCore = (function () {
       bankName: bankInfo.bankName,
       senderVerified: bankInfo.senderVerified,
       senderEmail: bankInfo.senderEmail,
-      type: type, // 'DEBIT' | 'CREDIT' | 'REVERSAL' | 'FAILED' | 'COMPENSATION_CREDIT'
+      type: type, // 'DEBIT' | 'CREDIT' | 'REVERSAL' | 'REFUND' | 'FAILED' | 'COMPENSATION_CREDIT'
       amount: amount,
       isSub500: amount <= subThreshold,
       accountLast4: accountLast4,
       vpa: vpa,
       counterparty: counterparty,
-      category: category, // 'P2P' (T+1) | 'P2M' (T+5)
+      category: catInfo.category, // 'P2P' (T+1) | 'P2M' (T+5)
+      categoryConfidence: catInfo.confidence, // 'EXPLICIT' | 'MERCHANT_RULE' | 'INFERRED'
       utr: utr,
+      utrs: utrs,
       txnDateIST: txnDateIST,
       emailDateIST: emailDateIST,
       timestampMs: emailTimestampMs,
@@ -879,11 +1144,7 @@ const UpiWatchCore = (function () {
 
   /**
    * Compute RBI statutory deadline, delay calendar days, and ₹100/day penalty for a single txn.
-   *
-   * Rules (RBI/DPSS/2026-27/484 & DPSS.CO.PD No.629/02.01.014/2019-20):
-   *  - P2P (Person-to-Person UPI): T + 1 calendar day
-   *  - P2M (Merchant / PoS UPI):   T + 5 calendar days
-   *  - Penalty: ₹100 per calendar day of delay beyond deadline (suo motu credit)
+   * Returns null if dates are invalid or if reversalDateIST is earlier than txnDateIST.
    */
   function calculateRbiClaim(params) {
     const category = params.category === 'P2M' ? 'P2M' : 'P2P';
@@ -893,26 +1154,44 @@ const UpiWatchCore = (function () {
     const reversalDateIST = params.reversalDateIST ? toISTDateString(params.reversalDateIST) : null;
     const deadlineIST = addCalendarDaysIST(txnDateIST, tatDays);
 
-    if (!txnDateIST || !deadlineIST) {
+    if (!txnDateIST || !deadlineIST || !asOfDateIST) {
+      return null;
+    }
+
+    if (reversalDateIST && calendarDaysBetweenIST(txnDateIST, reversalDateIST) < 0) {
       return null;
     }
 
     const compareDateIST = reversalDateIST || asOfDateIST;
     const delayDays = Math.max(0, calendarDaysBetweenIST(deadlineIST, compareDateIST));
-    const compensationDue = delayDays * RBI_PENALTY_PER_DAY_INR;
+    const grossCompensationDue = delayDays * RBI_PENALTY_PER_DAY_INR;
+    const suoMotuAmount =
+      typeof params.suoMotuAmount === 'number' && params.suoMotuAmount > 0
+        ? Math.round(params.suoMotuAmount * 100) / 100
+        : params.suoMotuPaid
+          ? grossCompensationDue
+          : 0;
+    const netCompensationDue = Math.max(0, Math.round((grossCompensationDue - suoMotuAmount) * 100) / 100);
+    const suoMotuPaid = grossCompensationDue > 0 && netCompensationDue === 0;
 
     let status;
     if (reversalDateIST) {
       if (delayDays === 0) {
         status = 'REVERSED_ON_TIME';
-      } else if (params.suoMotuPaid) {
+      } else if (suoMotuPaid) {
         status = 'COMPENSATION_PAID';
+      } else if (suoMotuAmount > 0 && netCompensationDue > 0) {
+        status = 'PARTIAL_COMPENSATION_SHORTFALL';
       } else {
         status = 'CLAIM_DUE_LATE_REVERSAL';
       }
     } else {
       if (delayDays > 0) {
-        status = 'OVERDUE_UNREVERSED';
+        status = suoMotuPaid
+          ? 'COMPENSATION_PAID'
+          : suoMotuAmount > 0
+            ? 'PARTIAL_COMPENSATION_SHORTFALL'
+            : 'OVERDUE_UNREVERSED';
       } else {
         status = 'WITHIN_TAT_WATCHING';
       }
@@ -927,20 +1206,22 @@ const UpiWatchCore = (function () {
       reversalDateIST: reversalDateIST,
       asOfDateIST: asOfDateIST,
       delayDays: delayDays,
-      compensationDue: compensationDue,
-      suoMotuPaid: Boolean(params.suoMotuPaid),
+      grossCompensationDue: grossCompensationDue,
+      compensationDue: netCompensationDue,
+      suoMotuPaid: suoMotuPaid,
+      suoMotuAmount: suoMotuAmount,
       status: status
     };
   }
 
   /**
-   * Reconcile a list of parsed UPI transactions:
-   *  1. Promote any plain CREDIT sharing an exact 12-digit UTR + bank + amount with an earlier DEBIT
-   *     into an implicit auto-reversal (real Indian banks often omit the word "reversal" in credit alerts!).
-   *  2. Match REVERSAL emails back to original DEBIT / FAILED emails (exact UTR first, then amount+meta)
-   *  3. Detect possible failed-retry pairs (same bank + amount + counterparty/VPA within 5 min, diff UTR)
-   *  4. Match any RBI suo-motu ₹100/day COMPENSATION_CREDIT emails
-   *  5. Produce actionable RBI Claims + sub-₹500 spend rollups
+   * Reconcile parsed UPI transactions:
+   *  1. Coalesce duplicate DEBIT + FAILED alerts sharing the same (bankId, utr, amount)
+   *  2. Promote plain CREDIT sharing exact (bankId, utr, amount) with an earlier debit into REVERSAL
+   *  3. Match REVERSAL (and explicit-failure REFUND) emails across all extracted UTRs, supporting
+   *     partial/split reversals and flagging ambiguous non-UTR fallback collisions
+   *  4. Detect possible failed-retry pairs (ignoring already reversed or already flagged pairs)
+   *  5. Match RBI suo-motu COMPENSATION_CREDIT emails (detecting underpayment shortfalls)
    */
   function analyzeTransactions(transactions, options) {
     const opts = options || {};
@@ -951,15 +1232,19 @@ const UpiWatchCore = (function () {
 
     const txns = (transactions || [])
       .map(function (t, idx) {
+        const utrs = Array.isArray(t.utrs) && t.utrs.length ? t.utrs.slice() : t.utr ? [t.utr] : [];
         return Object.assign(
           {
             _idx: idx,
+            utrs: utrs,
             possibleRetry: false,
             retryPairUtr: '',
             matchedReversalId: '',
             matchedDebitId: '',
             rbiStatus: '',
-            inferredReversal: false
+            inferredReversal: false,
+            coalescedInto: '',
+            ambiguousReversalMatch: false
           },
           t
         );
@@ -968,32 +1253,78 @@ const UpiWatchCore = (function () {
         return (a.timestampMs || 0) - (b.timestampMs || 0);
       });
 
-    const debitsAndFailed = txns.filter(function (t) {
+    // 0. Coalesce DEBIT + FAILED emails sharing exact (bankId, utr, amount) into one logical FAILED debit
+    const rawDebitsAndFailed = txns.filter(function (t) {
       return t.type === 'DEBIT' || t.type === 'FAILED';
     });
+    const logicalByKey = new Map();
+    const debitsAndFailed = [];
+    const coalescedChildren = new Map(); // primary._idx -> [childTxns]
 
-    // Promote plain CREDIT with exact same UTR + bank + amount >= debitDate into an inferred REVERSAL
-    const debitByUtr = new Map();
-    for (let i = 0; i < debitsAndFailed.length; i++) {
-      if (debitsAndFailed[i].utr) {
-        debitByUtr.set(debitsAndFailed[i].bankId + ':' + debitsAndFailed[i].utr, debitsAndFailed[i]);
+    for (let i = 0; i < rawDebitsAndFailed.length; i++) {
+      const d = rawDebitsAndFailed[i];
+      const key = d.utr ? d.bankId + ':' + d.utr + ':' + d.amount.toFixed(2) : '';
+      if (key && logicalByKey.has(key)) {
+        const primary = logicalByKey.get(key);
+        if (d.type === 'FAILED') primary._coalescedFailed = true;
+        if (d.userFlaggedFailed) primary.userFlaggedFailed = true;
+        if (d.categoryConfidence === 'EXPLICIT' && primary.categoryConfidence !== 'EXPLICIT') {
+          primary.category = d.category;
+          primary.categoryConfidence = d.categoryConfidence;
+        }
+        d.coalescedInto = primary.messageId || primary.utr || ('txn-' + primary._idx);
+        const list = coalescedChildren.get(primary._idx) || [];
+        list.push(d);
+        coalescedChildren.set(primary._idx, list);
+      } else {
+        if (key) logicalByKey.set(key, d);
+        d._reversedAmount = 0;
+        d._reversalList = [];
+        debitsAndFailed.push(d);
       }
     }
 
+    // Build UTR -> logical debit lookup
+    const debitByBankUtr = new Map();
+    for (let i = 0; i < debitsAndFailed.length; i++) {
+      const d = debitsAndFailed[i];
+      const allUtrs = d.utrs && d.utrs.length ? d.utrs : d.utr ? [d.utr] : [];
+      for (let u = 0; u < allUtrs.length; u++) {
+        debitByBankUtr.set(d.bankId + ':' + allUtrs[u], d);
+      }
+    }
+
+    // Collect reversals: explicit REVERSAL, UTR-matched plain CREDIT, and REFUND only for failed debits
     const reversals = [];
     for (let i = 0; i < txns.length; i++) {
       const t = txns[i];
       if (t.type === 'REVERSAL') {
         reversals.push(t);
-      } else if (t.type === 'CREDIT' && t.utr) {
-        const orig = debitByUtr.get(t.bankId + ':' + t.utr);
+      } else if (t.type === 'CREDIT' || t.type === 'REFUND') {
+        const revUtrs = t.utrs && t.utrs.length ? t.utrs : t.utr ? [t.utr] : [];
+        let orig = null;
+        for (let u = 0; u < revUtrs.length; u++) {
+          const hit = debitByBankUtr.get(t.bankId + ':' + revUtrs[u]);
+          if (hit) {
+            orig = hit;
+            break;
+          }
+        }
         if (
           orig &&
-          Math.abs(orig.amount - t.amount) < 0.005 &&
-          calendarDaysBetweenIST(orig.txnDateIST, t.txnDateIST) >= 0
+          calendarDaysBetweenIST(orig.txnDateIST, t.txnDateIST) >= 0 &&
+          t.amount <= orig.amount + 0.01
         ) {
-          t.inferredReversal = true;
-          reversals.push(t);
+          // Generic REFUND only triggers reversal tracking if the debit was explicitly FAILED / userFlaggedFailed;
+          // plain CREDIT with exact same 12-digit UTR + full amount is promoted as a bank auto-reversal.
+          const isExplicitFailure = orig.type === 'FAILED' || orig._coalescedFailed || orig.userFlaggedFailed;
+          if (
+            (t.type === 'CREDIT' && Math.abs(orig.amount - t.amount) < 0.005) ||
+            (t.type === 'REFUND' && isExplicitFailure)
+          ) {
+            t.inferredReversal = true;
+            reversals.push(t);
+          }
         }
       }
     }
@@ -1002,62 +1333,84 @@ const UpiWatchCore = (function () {
       return t.type === 'COMPENSATION_CREDIT';
     });
 
-    // 1. Match REVERSAL emails to original DEBIT / FAILED transactions
-    const matchedDebitSet = new Set();
-    const debitToReversal = new Map();
-
+    // 1. Match REVERSAL emails to logical DEBIT / FAILED transactions (with partial/split support)
     for (let i = 0; i < reversals.length; i++) {
       const rev = reversals[i];
       let match = null;
+      const revUtrs = rev.utrs && rev.utrs.length ? rev.utrs : rev.utr ? [rev.utr] : [];
 
-      if (rev.utr) {
-        for (let j = 0; j < debitsAndFailed.length; j++) {
-          const d = debitsAndFailed[j];
-          if (!matchedDebitSet.has(d._idx) && d.utr && d.utr === rev.utr) {
-            match = d;
-            break;
-          }
+      // 1a. Exact (bankId, UTR) match checking remaining unreversed amount
+      for (let u = 0; u < revUtrs.length && !match; u++) {
+        const candidate = debitByBankUtr.get(rev.bankId + ':' + revUtrs[u]);
+        if (
+          candidate &&
+          candidate._reversedAmount < candidate.amount - 0.01 &&
+          calendarDaysBetweenIST(candidate.txnDateIST, rev.txnDateIST) >= 0
+        ) {
+          match = candidate;
         }
       }
 
+      // 1b. Non-UTR fallback (only for explicit REVERSAL; guards against daily-repeat collisions)
       if (!match && !rev.inferredReversal) {
-        let bestScore = -1;
+        const candidates = [];
         for (let j = 0; j < debitsAndFailed.length; j++) {
           const d = debitsAndFailed[j];
-          if (matchedDebitSet.has(d._idx)) continue;
+          if (d._reversedAmount >= d.amount - 0.01) continue;
           if (d.bankId !== rev.bankId) continue;
-          if (Math.abs(d.amount - rev.amount) > 0.005) continue;
+          const remaining = d.amount - d._reversedAmount;
+          if (rev.amount > remaining + 0.01) continue;
+          const exactAmount = Math.abs(remaining - rev.amount) <= 0.01;
+          if (!exactAmount && !(d.type === 'FAILED' || d._coalescedFailed || d.userFlaggedFailed)) continue;
           if (d.accountLast4 && rev.accountLast4 && d.accountLast4 !== rev.accountLast4) continue;
           const daysGap = calendarDaysBetweenIST(d.txnDateIST, rev.txnDateIST);
           if (daysGap < 0 || daysGap > 30) continue;
 
           let score = 100 - daysGap;
-          if (d.type === 'FAILED' || d.userFlaggedFailed) score += 50;
-          if (d.vpa && rev.vpa && d.vpa === rev.vpa) score += 40;
-          if (score > bestScore) {
-            bestScore = score;
-            match = d;
+          const isExplicitFail = d.type === 'FAILED' || d._coalescedFailed || d.userFlaggedFailed;
+          const sameVpa = Boolean(d.vpa && rev.vpa && d.vpa === rev.vpa);
+          if (isExplicitFail) score += 80;
+          if (sameVpa) score += 50;
+          if (exactAmount) score += 20;
+          candidates.push({ debit: d, score: score, isExplicitFail: isExplicitFail, sameVpa: sameVpa });
+        }
+
+        if (candidates.length === 1) {
+          match = candidates[0].debit;
+        } else if (candidates.length > 1) {
+          candidates.sort(function (a, b) {
+            return b.score - a.score;
+          });
+          // Only auto-match across multiple same-amount debits if the top candidate is clearly
+          // disambiguated by explicit failure status or matching VPA; otherwise mark ambiguous.
+          const top = candidates[0];
+          const second = candidates[1];
+          if ((top.isExplicitFail && !second.isExplicitFail) || (top.sameVpa && !second.sameVpa)) {
+            match = top.debit;
+          } else {
+            rev.ambiguousReversalMatch = true;
           }
         }
       }
 
       if (match) {
-        matchedDebitSet.add(match._idx);
-        debitToReversal.set(match._idx, rev);
+        match._reversedAmount = Math.round((match._reversedAmount + rev.amount) * 100) / 100;
+        match._reversalList.push(rev);
         match.matchedReversalId = rev.messageId || rev.utr || ('rev-' + rev._idx);
         rev.matchedDebitId = match.messageId || match.utr || ('deb-' + match._idx);
       }
     }
 
-    // 2. Detect duplicate-debit failed-retry suspects (same bank, amount, counterparty/VPA within 5m, diff UTR)
+    // 2. Detect duplicate-debit failed-retry suspects (same bank, amount, party within 5m, diff UTR)
     for (let i = 0; i < debitsAndFailed.length; i++) {
       const first = debitsAndFailed[i];
-      if (first.type !== 'DEBIT') continue;
-      if (debitToReversal.has(first._idx)) continue;
+      if (first.type !== 'DEBIT' || first._coalescedFailed || first.userFlaggedFailed) continue;
+      if (first._reversalList.length > 0) continue;
 
       for (let j = i + 1; j < debitsAndFailed.length; j++) {
         const second = debitsAndFailed[j];
-        if (second.type !== 'DEBIT') continue;
+        if (second.type !== 'DEBIT' || second._coalescedFailed) continue;
+        if (second._reversalList.length > 0) continue;
         const dt = (second.timestampMs || 0) - (first.timestampMs || 0);
         if (dt > retryWindowMs) break;
         if (dt < 0) continue;
@@ -1079,37 +1432,57 @@ const UpiWatchCore = (function () {
       }
     }
 
-    // 3. Build RBI claims list (all reversed txns + explicit FAILED + userFlaggedFailed)
+    // 3. Build RBI claims list (reversed txns + explicit/coalesced FAILED + userFlaggedFailed)
     const usedCompIdx = new Set();
     const claims = [];
 
     for (let i = 0; i < debitsAndFailed.length; i++) {
       const d = debitsAndFailed[i];
-      const rev = debitToReversal.get(d._idx) || null;
-      const shouldTrack = Boolean(rev || d.type === 'FAILED' || d.userFlaggedFailed);
+      const revList = d._reversalList || [];
+      const isFullyReversed = revList.length > 0 && d._reversedAmount >= d.amount - 0.01;
+      const isPartialReversal = revList.length > 0 && !isFullyReversed;
+      const shouldTrack = Boolean(
+        revList.length > 0 || d.type === 'FAILED' || d._coalescedFailed || d.userFlaggedFailed
+      );
       if (!shouldTrack) continue;
+
+      let finalReversalDate = null;
+      let latestRev = null;
+      if (revList.length > 0) {
+        const sortedRevs = revList.slice().sort(function (a, b) {
+          return calendarDaysBetweenIST(a.txnDateIST, b.txnDateIST);
+        });
+        latestRev = sortedRevs[sortedRevs.length - 1];
+        if (isFullyReversed) {
+          finalReversalDate = latestRev.txnDateIST;
+        }
+      }
 
       const baseCalc = calculateRbiClaim({
         txnDateIST: d.txnDateIST,
         category: d.category,
-        reversalDateIST: rev ? rev.txnDateIST : null,
+        reversalDateIST: finalReversalDate,
         asOfDateIST: asOfDateIST,
-        suoMotuPaid: false
+        suoMotuAmount: 0
       });
+      if (!baseCalc) continue;
 
-      let suoMotuCredit = null;
-      if (baseCalc && baseCalc.compensationDue > 0) {
+      // Match suo-motu compensation credits (supports detecting partial underpayments!)
+      let suoMotuAmount = 0;
+      if (baseCalc.grossCompensationDue > 0) {
         for (let k = 0; k < compCredits.length; k++) {
           const c = compCredits[k];
           if (usedCompIdx.has(c._idx)) continue;
           if (c.bankId !== d.bankId) continue;
           const afterDeadline = calendarDaysBetweenIST(baseCalc.deadlineIST, c.txnDateIST) >= 0;
-          const sameUtr = Boolean(d.utr && c.utr && d.utr === c.utr);
-          const samePenalty = Math.abs(c.amount - baseCalc.compensationDue) < 0.01;
-          if (afterDeadline && (sameUtr || samePenalty)) {
-            suoMotuCredit = c;
+          if (!afterDeadline) continue;
+
+          const cUtrs = c.utrs && c.utrs.length ? c.utrs : c.utr ? [c.utr] : [];
+          const sameUtr = Boolean(d.utr && cUtrs.indexOf(d.utr) !== -1);
+          const sameExactPenalty = !cUtrs.length && Math.abs(c.amount - baseCalc.grossCompensationDue) < 0.01;
+          if (sameUtr || sameExactPenalty) {
+            suoMotuAmount = Math.round((suoMotuAmount + c.amount) * 100) / 100;
             usedCompIdx.add(c._idx);
-            break;
           }
         }
       }
@@ -1117,12 +1490,22 @@ const UpiWatchCore = (function () {
       const finalCalc = calculateRbiClaim({
         txnDateIST: d.txnDateIST,
         category: d.category,
-        reversalDateIST: rev ? rev.txnDateIST : null,
+        reversalDateIST: finalReversalDate,
         asOfDateIST: asOfDateIST,
-        suoMotuPaid: Boolean(suoMotuCredit)
+        suoMotuAmount: suoMotuAmount
       });
 
       d.rbiStatus = finalCalc.status;
+      const children = coalescedChildren.get(d._idx) || [];
+      for (let ch = 0; ch < children.length; ch++) {
+        children[ch].rbiStatus = finalCalc.status;
+      }
+
+      const needsCategoryReview =
+        d.category === 'P2P' &&
+        d.categoryConfidence === 'INFERRED' &&
+        finalCalc.delayDays > 0 &&
+        finalCalc.delayDays <= 4;
 
       claims.push({
         claimKey: (d.utr || d.messageId || ('txn-' + d._idx)) + ':' + d.txnDateIST,
@@ -1131,33 +1514,42 @@ const UpiWatchCore = (function () {
         bankName: d.bankName,
         accountLast4: d.accountLast4,
         amount: d.amount,
+        reversedAmount: d._reversedAmount,
+        partialReversal: isPartialReversal,
         counterparty: d.counterparty,
         vpa: d.vpa,
         utr: d.utr,
         txnDateIST: finalCalc.txnDateIST,
         category: finalCalc.category,
+        categoryConfidence: d.categoryConfidence || 'EXPLICIT',
+        needsCategoryReview: needsCategoryReview,
         tatDays: finalCalc.tatDays,
         tatLabel: finalCalc.tatLabel,
         deadlineIST: finalCalc.deadlineIST,
         reversalDateIST: finalCalc.reversalDateIST,
-        reversalMessageId: rev ? rev.messageId : '',
+        reversalMessageId: latestRev ? latestRev.messageId : '',
         asOfDateIST: finalCalc.asOfDateIST,
         delayDays: finalCalc.delayDays,
+        grossCompensationDue: finalCalc.grossCompensationDue,
         compensationDue: finalCalc.compensationDue,
         suoMotuPaid: finalCalc.suoMotuPaid,
-        suoMotuAmount: suoMotuCredit ? suoMotuCredit.amount : 0,
+        suoMotuAmount: finalCalc.suoMotuAmount,
         status: finalCalc.status,
-        source: rev
-          ? rev.inferredReversal
-            ? 'UTR-matched reversal credit'
-            : 'Auto-matched reversal'
-          : d.type === 'FAILED'
-            ? 'Bank failed-UPI alert'
-            : 'User flagged failed'
+        source:
+          (isPartialReversal
+            ? 'Partial reversal (' + formatINR(d._reversedAmount) + ' of ' + formatINR(d.amount) + ')'
+            : latestRev
+              ? latestRev.inferredReversal
+                ? 'UTR-matched reversal credit'
+                : 'Auto-matched reversal'
+              : d.type === 'FAILED' || d._coalescedFailed
+                ? 'Bank failed-UPI alert'
+                : 'User flagged failed') +
+          (needsCategoryReview ? ' · Verify P2P vs P2M' : '')
       });
     }
 
-    // 4. Compute concise rollup stats (especially sub-₹500 SMS-blind spend!)
+    // 4. Compute concise rollup stats
     let totalDebitsAmount = 0;
     let totalDebitsCount = 0;
     let sub500DebitsAmount = 0;
@@ -1168,7 +1560,7 @@ const UpiWatchCore = (function () {
 
     for (let i = 0; i < txns.length; i++) {
       const t = txns[i];
-      if (t.type === 'DEBIT') {
+      if (t.type === 'DEBIT' && !t.coalescedInto) {
         totalDebitsCount++;
         totalDebitsAmount += t.amount;
         if (t.amount <= subThreshold) {
@@ -1179,12 +1571,16 @@ const UpiWatchCore = (function () {
             todaySub500Amount += t.amount;
           }
         }
-        if (t.possibleRetry) retrySuspectCount++;
+        if (t.possibleRetry && !t.userFlaggedFailed) retrySuspectCount++;
       }
     }
 
     const actionableClaims = claims.filter(function (c) {
-      return c.status === 'CLAIM_DUE_LATE_REVERSAL' || c.status === 'OVERDUE_UNREVERSED';
+      return (
+        c.status === 'CLAIM_DUE_LATE_REVERSAL' ||
+        c.status === 'OVERDUE_UNREVERSED' ||
+        c.status === 'PARTIAL_COMPENSATION_SHORTFALL'
+      );
     });
     const totalCompensationOwed = actionableClaims.reduce(function (sum, c) {
       return sum + c.compensationDue;
@@ -1208,7 +1604,7 @@ const UpiWatchCore = (function () {
           return c.status === 'OVERDUE_UNREVERSED' || c.status === 'WITHIN_TAT_WATCHING';
         }).length,
         actionableClaimsCount: actionableClaims.length,
-        totalCompensationOwed: totalCompensationOwed
+        totalCompensationOwed: Math.round(totalCompensationOwed * 100) / 100
       }
     };
   }
@@ -1219,14 +1615,16 @@ const UpiWatchCore = (function () {
 
   function formatINR(amount) {
     const num = Number(amount) || 0;
-    const parts = num.toFixed(num % 1 === 0 ? 0 : 2).split('.');
+    const sign = num < 0 ? '-' : '';
+    const abs = Math.abs(num);
+    const parts = abs.toFixed(abs % 1 === 0 ? 0 : 2).split('.');
     let intPart = parts[0];
     if (intPart.length > 3) {
       const last3 = intPart.slice(-3);
       const rest = intPart.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',');
       intPart = rest + ',' + last3;
     }
-    return '₹' + intPart + (parts[1] ? '.' + parts[1] : '');
+    return sign + '₹' + intPart + (parts[1] ? '.' + parts[1] : '');
   }
 
   function buildRbiClaimDraft(claim, userMeta) {
@@ -1236,10 +1634,12 @@ const UpiWatchCore = (function () {
     const registeredMobile = meta.registeredMobile || '[Your Registered Mobile Number]';
     const priorTicketId = meta.priorTicketId || '[Optional: Level-1 Bank Ticket / SR Number]';
     const isUnreversed = !claim.reversalDateIST;
+    const isShortfall = claim.status === 'PARTIAL_COMPENSATION_SHORTFALL';
 
     const subject =
       'RBI TAT Compensation Claim (' +
       formatINR(claim.compensationDue) +
+      (isShortfall ? ' Shortfall' : '') +
       ') — ' +
       (isUnreversed ? 'Unreversed' : 'Delayed') +
       ' Failed UPI Transaction | UTR ' +
@@ -1253,22 +1653,28 @@ const UpiWatchCore = (function () {
     const lines = [
       'Dear ' + bank.name + ' Grievance Redressal / Nodal Officer Team,',
       '',
-      isUnreversed
-        ? 'I am writing regarding a failed UPI transaction from my account that has not yet been auto-reversed within the Reserve Bank of India (RBI) mandated Turn Around Time (TAT).'
-        : 'I am writing regarding a failed UPI transaction from my account whose auto-reversal was delayed beyond the Reserve Bank of India (RBI) mandated Turn Around Time (TAT), without the mandatory suo motu compensation credit.',
+      isShortfall
+        ? 'I am writing regarding a shortfall in the Reserve Bank of India (RBI) Turn Around Time (TAT) compensation credited for a failed UPI transaction from my account.'
+        : isUnreversed
+          ? 'I am writing regarding a failed UPI transaction from my account that has not yet been auto-reversed within the Reserve Bank of India (RBI) mandated Turn Around Time (TAT).'
+          : 'I am writing regarding a failed UPI transaction from my account whose auto-reversal was delayed beyond the Reserve Bank of India (RBI) mandated Turn Around Time (TAT), without the mandatory suo motu (automatic) compensation credit.',
       '',
       'Transaction & SLA Breach Details:',
       '- Bank: ' + bank.name,
       '- Account Ending: ' + (claim.accountLast4 ? 'XX' + claim.accountLast4 : '[Last 4 digits]'),
       '- Transaction Date (T): ' + claim.txnDateIST + ' (IST)',
       '- Transaction Amount: ' + formatINR(claim.amount),
-      '- UPI Reference / UTR / RRN: ' + (claim.utr || '[12-digit UTR from UPI app]'),
-      '- Beneficiary / VPA: ' + beneficiaryDisplay,
+      '- UPI Reference / UTR / RRN: ' + (claim.utr || '[Enter your 12-digit UPI Ref / UTR from GPay/PhonePe/bank email]'),
+      '- Beneficiary / UPI ID (VPA): ' + beneficiaryDisplay,
       '- Transaction Category: ' + (claim.category === 'P2M' ? 'UPI Merchant / PoS (P2M)' : 'UPI Person-to-Person (P2P)'),
       '- Applicable RBI TAT Deadline: ' + claim.deadlineIST + ' (' + claim.tatLabel + ')',
       '- Actual Reversal Date: ' + (claim.reversalDateIST || 'NOT YET REVERSED (as of ' + claim.asOfDateIST + ')'),
       '- Calendar Days Delayed Past TAT: ' + claim.delayDays + ' ' + (claim.delayDays === 1 ? 'day' : 'days'),
-      '- Statutory RBI Compensation Due (@ ₹100/calendar day): ' + formatINR(claim.compensationDue),
+      '- Statutory RBI Compensation Due (@ ₹100/calendar day): ' +
+        formatINR(claim.compensationDue) +
+        (isShortfall
+          ? ' (balance shortfall after ' + formatINR(claim.suoMotuAmount) + ' already credited against ' + formatINR(claim.grossCompensationDue) + ' owed)'
+          : ''),
       '- Prior Complaint / SR Reference (if any): ' + priorTicketId,
       '',
       'Regulatory Basis:',
@@ -1297,29 +1703,78 @@ const UpiWatchCore = (function () {
       'Registered Mobile: ' + registeredMobile,
       '',
       '---',
-      'Note before sending (delete this note): ' + bank.escalationNote
+      'Note before sending (delete this note): ' +
+        (claim.needsCategoryReview
+          ? 'VERIFY CATEGORY FIRST: This payment was inferred as Person-to-Person (T+1 day). If you paid a local shop or merchant (P2M), RBI allows T+5 days before ₹100/day applies — change Category to P2M in your Sheet if it was a merchant. '
+          : '') +
+        bank.escalationNote
     ];
 
     return {
       to: bank.grievanceEmail,
       portalUrl: bank.grievancePortal,
-      tollFree: bank.tollFree,
       subject: subject,
       body: lines.join('\n')
     };
   }
 
-  /* --------------------------------------------------------------------------
-   * Sample Demo Fixture Generator (for Safe Screen-Recording & Playground)
-   * ------------------------------------------------------------------------*/
+  /**
+   * Locally scrub PII (12-digit UTRs, account digits, UPI IDs, amounts, personal emails/phones)
+   * from a bank alert sample so a user can safely share broken templates in a GitHub Issue.
+   */
+  function redactSampleEmail(rawText) {
+    return String(rawText || '')
+      .replace(/\b\d{12}\b/g, 'XXXXXXXXXXXX')
+      .replace(/\b(\+?91[\s-]?)?[6-9]\d{9}\b/g, '98XXXXXXXX')
+      .replace(/(\*{2}|X{2,}|ending\s+(?:with\s+|in\s+)?|A\/c\s*(?:No\.?|Number)?\s*[:\-]?\s*[*xX#]*)(\d{3,4})\b/gi, '$11234')
+      .replace(/\b([a-zA-Z0-9._-]{2,})@([a-zA-Z0-9.-]+)\b/g, function (m, user, dom) {
+        if (NON_VPA_EMAIL_DOMAINS.has(dom.toLowerCase()) || /bank/i.test(dom)) {
+          return m;
+        }
+        return 'user@' + dom;
+      })
+      .replace(/(Rs\.?|INR|₹)\s*[\d,]+(?:\.\d{1,2})?/gi, '$1 100.00');
+  }
 
-  function getDemoEmails(referenceDateIST) {
-    const today = toISTDateString(referenceDateIST || new Date());
+  return {
+    VERSION: VERSION,
+    BANKS: BANKS,
+    SUPPORTED_BANK_IDS: SUPPORTED_BANK_IDS,
+    sanitizeSheetText: sanitizeSheetText,
+    unsanitizeSheetText: unsanitizeSheetText,
+    toISTDateString: toISTDateString,
+    toISTTimestampString: toISTTimestampString,
+    addCalendarDaysIST: addCalendarDaysIST,
+    calendarDaysBetweenIST: calendarDaysBetweenIST,
+    extractEmailAddress: extractEmailAddress,
+    detectBank: detectBank,
+    buildGmailSearchQuery: buildGmailSearchQuery,
+    parseUpiEmail: parseUpiEmail,
+    calculateRbiClaim: calculateRbiClaim,
+    analyzeTransactions: analyzeTransactions,
+    buildRbiClaimDraft: buildRbiClaimDraft,
+    formatINR: formatINR,
+    redactSampleEmail: redactSampleEmail
+  };
+})();
+
+/**
+ * UPI Watch — Sample Demo Email Fixtures (Web Preview & Automated Tests Only)
+ *
+ * Kept separate from src/core.js so production dist/Code.gs stays lean and never
+ * ships synthetic author fixtures into end users' Google Apps Script projects.
+ */
+
+const UpiWatchDemoFixtures = (function () {
+  'use strict';
+
+  function getDemoEmails(core, referenceDateIST) {
+    const today = core.toISTDateString(referenceDateIST || new Date());
     const d0 = today;
-    const d1 = addCalendarDaysIST(today, -1);
-    const d2 = addCalendarDaysIST(today, -2);
-    const d5 = addCalendarDaysIST(today, -5);
-    const d7 = addCalendarDaysIST(today, -7);
+    const d1 = core.addCalendarDaysIST(today, -1);
+    const d2 = core.addCalendarDaysIST(today, -2);
+    const d5 = core.addCalendarDaysIST(today, -5);
+    const d7 = core.addCalendarDaysIST(today, -7);
 
     function toDdMmYy(iso) {
       const p = iso.split('-');
@@ -1430,28 +1885,9 @@ const UpiWatchCore = (function () {
     ];
   }
 
-  return {
-    VERSION: VERSION,
-    BANKS: BANKS,
-    SUPPORTED_BANK_IDS: SUPPORTED_BANK_IDS,
-    RBI_PENALTY_PER_DAY_INR: RBI_PENALTY_PER_DAY_INR,
-    DEFAULT_SUB_SMS_THRESHOLD_INR: DEFAULT_SUB_SMS_THRESHOLD_INR,
-    sanitizeSheetText: sanitizeSheetText,
-    toISTDateString: toISTDateString,
-    toISTTimestampString: toISTTimestampString,
-    addCalendarDaysIST: addCalendarDaysIST,
-    calendarDaysBetweenIST: calendarDaysBetweenIST,
-    extractEmailAddress: extractEmailAddress,
-    detectBank: detectBank,
-    buildGmailSearchQuery: buildGmailSearchQuery,
-    parseUpiEmail: parseUpiEmail,
-    calculateRbiClaim: calculateRbiClaim,
-    analyzeTransactions: analyzeTransactions,
-    buildRbiClaimDraft: buildRbiClaimDraft,
-    formatINR: formatINR,
-    getDemoEmails: getDemoEmails
-  };
+  return { getDemoEmails: getDemoEmails };
 })();
 
 window.UpiWatchCore = UpiWatchCore;
-window.UPI_WATCH_CODE_GS_TEMPLATE = "// ============================================================================\n// UPI WATCH — Single-File Google Apps Script (dist/Code.gs)\n// Built by @flick__23 · MIT License · Runs 100% inside YOUR Google account\n// Zero external servers · Zero third-party access to your Gmail\n//\n// Quick Install (90 seconds):\n//  1. Open https://sheets.new -> Extensions -> Apps Script\n//  2. Delete default code, paste this ENTIRE file, press Ctrl+S\n//  3. Pick \"setup\" in the top toolbar dropdown -> click Run -> Authorize\n//  4. Done! Syncs every 5 min, logs every <=₹500 UPI, & drafts RBI ₹100/day claims.\n// ============================================================================\n\n/**\n * ============================================================================\n * UPI WATCH — Production Gmail & Google Sheets Automation (Google Apps Script V8)\n * ============================================================================\n * Solves two problems in one tiny script that lives 100% inside YOUR Google account:\n *  1. Sub-₹500 UPI Alert Replacement: HDFC (Jan 1, 2027) & ICICI (Jan 7, 2027)\n *     stopped SMS alerts for UPI <= ₹500, but bank email alerts remain mandatory.\n *     Parses official bank emails (including .bank.in), logs every UPI rupee into\n *     Google Sheets, auto-labels Gmail, sends optional phone push (ntfy/Telegram),\n *     and emails a clean 9 PM IST daily digest.\n *  2. RBI ₹100/Day Failed-UPI Reversal Tracker (RBI/DPSS/2026-27/484, Dec 24, 2026):\n *     Reconciles reversals (including UTR-matched credits) against debits, flags\n *     possible failed-retry duplicates, tracks T+1 (P2P) and T+5 (P2M) calendar-day\n *     SLAs in IST, and automatically creates ready-to-review Gmail escalation drafts\n *     (NEVER auto-sends!).\n *\n * Production Hardening:\n *  - Quota-safe polling via `-label:\"UPI-Watch/Synced\"` (~1000x fewer Gmail reads/day)\n *  - Paginated backfill + 4-minute runtime budget guard (never hits GAS 6-min timeout)\n *  - Spreadsheet formula-injection sanitization on untrusted email strings\n *  - Bounded PropertiesService maps (< 9 KB Google quota limit)\n *  - Strict sender domain verification (rejects spoofed / lookalike bank domains)\n *  - Zero external HTTP requests unless NTFY_TOPIC or TELEGRAM_BOT_TOKEN is configured\n * ============================================================================\n */\n\n/* global GmailApp, SpreadsheetApp, PropertiesService, ScriptApp, LockService, UrlFetchApp, Session, Logger, UpiWatchCore */\n\nvar CONFIG = {\n  // Banks to monitor (covers legacy domains AND official RBI .bank.in domains)\n  BANKS: ['HDFC', 'ICICI', 'SBI', 'AXIS', 'KOTAK', 'IDFC', 'FEDERAL', 'YES'],\n\n  // Amount threshold (₹) where bank SMS alerts stop (HDFC & ICICI = ₹500)\n  SUB_SMS_THRESHOLD_INR: 500,\n\n  // Days of past bank emails to scan on initial setup (catches retroactive late reversals!)\n  INITIAL_LOOKBACK_DAYS: 90,\n\n  // Rolling window (days) scanned on each 5-minute incremental sync trigger\n  INCREMENTAL_LOOKBACK_DAYS: 14,\n\n  // Background poll frequency in minutes (valid GAS values: 1, 5, 10, 15, 30)\n  POLL_INTERVAL_MINUTES: 5,\n\n  // Daily sub-₹500 spend + RBI claims summary email hour in IST (0–23, or -1 to disable)\n  DAILY_DIGEST_HOUR_IST: 21,\n\n  // Auto-create ready-to-review Gmail Drafts for overdue/late failed UPI claims (NEVER auto-sends)\n  AUTO_CREATE_RBI_GMAIL_DRAFTS: true,\n\n  // Minutes window to flag identical amount + VPA debits as a \"Possible Failed Retry\"\n  RETRY_SUSPECT_WINDOW_MINUTES: 5,\n\n  // OPTIONAL: Instant phone push replacing dead SMS via free https://ntfy.sh app\n  // Pick a hard-to-guess topic name (e.g. 'venki-upi-9f8a2c'), subscribe in the ntfy phone app.\n  NTFY_TOPIC: '',\n  NTFY_SERVER: 'https://ntfy.sh',\n  PUSH_ONLY_SUB_500: true, // true = push only <= ₹500 (since >₹500 still gets SMS); false = push all debits\n\n  // OPTIONAL: Instant Telegram push alerts (leave blank to disable)\n  TELEGRAM_BOT_TOKEN: '',\n  TELEGRAM_CHAT_ID: '',\n\n  // OPTIONAL: Pre-fill your name & phone inside generated RBI claim Gmail Drafts\n  CUSTOMER_NAME: '',\n  REGISTERED_MOBILE: ''\n};\n\nvar RUNTIME_LIMITS = {\n  PAGE_SIZE: 100,\n  MAX_PAGES_PER_RUN: 5, // up to 500 threads per run before gracefully pausing\n  MAX_RUNTIME_MS: 240000, // 4-minute soft budget (GAS hard limit is 6 minutes)\n  MAX_PROP_ENTRIES: 150 // keeps PropertiesService payloads well under 9 KB limit\n};\n\nvar LABELS = {\n  ROOT: 'UPI-Watch',\n  SYNCED: 'UPI-Watch/Synced',\n  SUB_500: 'UPI-Watch/Sub-500',\n  DEBITS: 'UPI-Watch/All-Debits',\n  REVERSALS: 'UPI-Watch/Reversals',\n  RETRY_SUSPECT: 'UPI-Watch/Possible-Retry',\n  FLAG_FAILED: 'UPI-Watch/Flag-Failed',\n  FLAG_ACK: 'UPI-Watch/Flag-Ack',\n  RBI_CLAIM_DUE: 'UPI-Watch/RBI-Claim-Due'\n};\n\nvar PROP_KEYS = {\n  SPREADSHEET_ID: 'UPI_WATCH_SPREADSHEET_ID',\n  DRAFTED_CLAIMS: 'UPI_WATCH_DRAFTED_CLAIMS_JSON',\n  PUSHED_MSG_IDS: 'UPI_WATCH_PUSHED_MSG_IDS_JSON',\n  INITIALIZED: 'UPI_WATCH_INITIALIZED',\n  LAST_SYNC_STATUS: 'UPI_WATCH_LAST_SYNC_STATUS'\n};\n\nvar SHEETS = {\n  DASHBOARD: 'Dashboard',\n  TRANSACTIONS: 'Transactions',\n  CLAIMS: 'RBI Claims'\n};\n\nvar TXN_HEADERS = [\n  'Timestamp (IST)',\n  'Date (IST)',\n  'Bank',\n  'Type',\n  'Amount (₹)',\n  '<= ₹500?',\n  'Account',\n  'Counterparty',\n  'VPA',\n  'Category',\n  'UTR / Ref',\n  'Alert / Flag',\n  'Mark Failed',\n  'Email Link',\n  'Message ID'\n];\n\nvar CLAIM_HEADERS = [\n  'Claim Key',\n  'Txn Date (IST)',\n  'Bank',\n  'Amount (₹)',\n  'Counterparty',\n  'VPA',\n  'UTR / Ref',\n  'Category',\n  'RBI TAT',\n  'Deadline (IST)',\n  'Reversal Date',\n  'Delay (Days)',\n  'RBI Penalty (₹)',\n  'Suo-Motu Paid?',\n  'Status',\n  'Draft Created?',\n  'Source'\n];\n\n/* ============================================================================\n * ONE-CLICK SETUP (First function so Apps Script defaults the Run dropdown to `setup`!)\n * ==========================================================================*/\n\n/**\n * Run this ONCE after pasting Code.gs into Apps Script.\n * Creates Gmail labels, sets up the Google Sheet, runs your initial 90-day scan,\n * and installs the 5-minute sync + 9 PM IST daily digest triggers.\n */\nfunction setup() {\n  ensureGmailLabels_();\n  var ss = getOrCreateSpreadsheet_();\n  ensureSheetStructure_(ss);\n  installTriggers_();\n\n  var props = PropertiesService.getUserProperties();\n  var isFirstRun = !props.getProperty(PROP_KEYS.INITIALIZED);\n  props.setProperty(PROP_KEYS.INITIALIZED, new Date().toISOString());\n\n  var summary = syncUpiAlertsInternal_(\n    isFirstRun ? CONFIG.INITIAL_LOOKBACK_DAYS : CONFIG.INCREMENTAL_LOOKBACK_DAYS,\n    true // suppress individual push spam during initial 90-day historical backfill\n  );\n\n  var msg =\n    'UPI Watch v' + UpiWatchCore.VERSION + ' is live!\\n\\n' +\n    'Google Sheet: ' + ss.getUrl() + '\\n' +\n    'Scanned: ' + summary.newCount + ' new UPI emails (' + summary.totalTransactions + ' total tracked)\\n' +\n    'Sub-₹' + CONFIG.SUB_SMS_THRESHOLD_INR + ' debits tracked: ' + summary.sub500DebitsCount +\n    ' (' + UpiWatchCore.formatINR(summary.sub500DebitsAmount) + ')\\n' +\n    'Actionable RBI ₹100/day claims: ' + summary.actionableClaimsCount +\n    ' (' + UpiWatchCore.formatINR(summary.totalCompensationOwed) + ' owed)\\n' +\n    (summary.pausedAtBudget ? '\\nNote: Large inbox backfill paused safely at 4 min and will finish automatically on the next 5-min sync.\\n' : '') +\n    '\\nBackground triggers installed: Sync every ' + CONFIG.POLL_INTERVAL_MINUTES + ' min' +\n    (CONFIG.DAILY_DIGEST_HOUR_IST >= 0 ? ' + Daily Digest at ' + CONFIG.DAILY_DIGEST_HOUR_IST + ':00 IST.' : '.');\n\n  Logger.log(msg);\n\n  if (!SpreadsheetApp.getActiveSpreadsheet()) {\n    var me = Session.getActiveUser().getEmail();\n    if (me) {\n      GmailApp.sendEmail(me, 'UPI Watch is ready — Your Ledger & RBI Tracker link', msg);\n    }\n  } else {\n    try {\n      SpreadsheetApp.getUi().alert('UPI Watch Setup Complete', msg, SpreadsheetApp.getUi().ButtonSet.OK);\n    } catch (e) {\n      // Non-UI invocation\n    }\n  }\n}\n\nfunction onOpen() {\n  try {\n    SpreadsheetApp.getUi()\n      .createMenu('UPI Watch')\n      .addItem('Sync Gmail Now', 'syncUpiAlerts')\n      .addItem('Recalculate RBI Claims & Draft Emails', 'reconcileAndDraftClaims')\n      .addItem('Send Daily Digest Email Now', 'sendDailyDigest')\n      .addSeparator()\n      .addItem('Run Diagnostics / Health Check', 'runDiagnostics')\n      .addItem('Send Test Push Notification', 'sendTestPush')\n      .addItem('Run First-Time Setup & Install Triggers', 'setup')\n      .addSeparator()\n      .addItem('Load Safe Demo Data (for testing / video)', 'seedDemoData')\n      .addItem('Clear Demo Data', 'clearDemoData')\n      .addItem('Pause / Remove Background Triggers', 'uninstallTriggers')\n      .addToUi();\n  } catch (err) {\n    Logger.log('onOpen skipped (standalone context): ' + err);\n  }\n}\n\nfunction onEdit(e) {\n  try {\n    if (!e || !e.range) return;\n    var sheet = e.range.getSheet();\n    if (!sheet || sheet.getName() !== SHEETS.TRANSACTIONS) return;\n    var col = e.range.getColumn();\n    if (e.range.getRow() >= 2 && (col === 10 || col === 13)) {\n      e.source.toast(\n        'Saved! Click \"UPI Watch → Recalculate RBI Claims\" now, or wait for the next 5-min auto-sync.',\n        'UPI Watch',\n        5\n      );\n    }\n  } catch (err) {\n    // Simple trigger best-effort toast only\n  }\n}\n\nfunction runDiagnostics() {\n  var triggers = ScriptApp.getProjectTriggers().map(function (t) {\n    return t.getHandlerFunction();\n  });\n  var props = PropertiesService.getUserProperties();\n  var ss = getOrCreateSpreadsheet_();\n  var query = UpiWatchCore.buildGmailSearchQuery(CONFIG.BANKS, CONFIG.INCREMENTAL_LOOKBACK_DAYS, LABELS.SYNCED);\n  var report = [\n    'UPI Watch v' + UpiWatchCore.VERSION + ' Diagnostics',\n    '----------------------------------------',\n    'Spreadsheet: ' + ss.getUrl(),\n    'Active Triggers: ' + (triggers.length ? triggers.join(', ') : 'NONE — run Setup!'),\n    'Banks Monitored: ' + CONFIG.BANKS.join(', '),\n    'Sub-SMS Threshold: ₹' + CONFIG.SUB_SMS_THRESHOLD_INR,\n    'Push Channel: ' + (CONFIG.NTFY_TOPIC ? 'ntfy.sh (' + CONFIG.NTFY_TOPIC + ')' : (CONFIG.TELEGRAM_BOT_TOKEN && CONFIG.TELEGRAM_CHAT_ID ? 'Telegram' : 'Disabled (Email Digest + Sheet only)')),\n    'Last Sync Status: ' + (props.getProperty(PROP_KEYS.LAST_SYNC_STATUS) || 'Not run yet'),\n    'Incremental Gmail Query:\\n' + query\n  ].join('\\n');\n\n  Logger.log(report);\n  try {\n    SpreadsheetApp.getUi().alert('UPI Watch Diagnostics', report, SpreadsheetApp.getUi().ButtonSet.OK);\n  } catch (e) {\n    // Non-UI context\n  }\n  return report;\n}\n\nfunction sendTestPush() {\n  if (!CONFIG.NTFY_TOPIC && !(CONFIG.TELEGRAM_BOT_TOKEN && CONFIG.TELEGRAM_CHAT_ID)) {\n    var noCfg = 'No push channel configured yet. Set NTFY_TOPIC or TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID in CONFIG inside Code.gs.';\n    Logger.log(noCfg);\n    try {\n      SpreadsheetApp.getUi().alert('UPI Watch Push Test', noCfg, SpreadsheetApp.getUi().ButtonSet.OK);\n    } catch (e) {}\n    return false;\n  }\n  sendPushMessage_(\n    'UPI Watch Test Alert',\n    'Push alerts are working! Sub-₹' + CONFIG.SUB_SMS_THRESHOLD_INR + ' UPI debits & RBI ₹100/day claims will land here.'\n  );\n  return true;\n}\n\nfunction uninstallTriggers() {\n  var triggers = ScriptApp.getProjectTriggers();\n  for (var i = 0; i < triggers.length; i++) {\n    var fn = triggers[i].getHandlerFunction();\n    if (fn === 'syncUpiAlerts' || fn === 'sendDailyDigest') {\n      ScriptApp.deleteTrigger(triggers[i]);\n    }\n  }\n  Logger.log('Removed UPI Watch triggers.');\n}\n\nfunction installTriggers_() {\n  uninstallTriggers();\n\n  var mins = CONFIG.POLL_INTERVAL_MINUTES || 5;\n  if ([1, 5, 10, 15, 30].indexOf(mins) === -1) mins = 5;\n\n  ScriptApp.newTrigger('syncUpiAlerts')\n    .timeBased()\n    .everyMinutes(mins)\n    .create();\n\n  if (\n    typeof CONFIG.DAILY_DIGEST_HOUR_IST === 'number' &&\n    CONFIG.DAILY_DIGEST_HOUR_IST >= 0 &&\n    CONFIG.DAILY_DIGEST_HOUR_IST <= 23\n  ) {\n    ScriptApp.newTrigger('sendDailyDigest')\n      .timeBased()\n      .inTimezone('Asia/Kolkata')\n      .atHour(CONFIG.DAILY_DIGEST_HOUR_IST)\n      .everyDays(1)\n      .create();\n  }\n}\n\n/* ============================================================================\n * MAIN QUOTA-SAFE SYNC & RECONCILIATION LOOP\n * ==========================================================================*/\n\nfunction syncUpiAlerts() {\n  return syncUpiAlertsInternal_(CONFIG.INCREMENTAL_LOOKBACK_DAYS, false);\n}\n\nfunction syncUpiAlertsInternal_(lookbackDays, suppressPush) {\n  var startedMs = Date.now();\n  var lock = LockService.getUserLock();\n  if (!lock.tryLock(25000)) {\n    Logger.log('Another UPI Watch sync is already running; skipping.');\n    return {\n      newCount: 0,\n      totalTransactions: 0,\n      sub500DebitsCount: 0,\n      sub500DebitsAmount: 0,\n      actionableClaimsCount: 0,\n      totalCompensationOwed: 0,\n      pausedAtBudget: false\n    };\n  }\n\n  try {\n    var labels = ensureGmailLabels_();\n    var ss = getOrCreateSpreadsheet_();\n    ensureSheetStructure_(ss);\n\n    var txnSheet = ss.getSheetByName(SHEETS.TRANSACTIONS);\n    var existingMap = readExistingTransactionsMap_(txnSheet);\n    var flagLabelName = LABELS.FLAG_FAILED;\n\n    // 1. Quota-safe search: exclude already-synced threads (`-label:\"UPI-Watch/Synced\"`)\n    var query = UpiWatchCore.buildGmailSearchQuery(CONFIG.BANKS, lookbackDays, LABELS.SYNCED);\n    var seenThreadIds = {};\n    var allThreads = [];\n    var pausedAtBudget = false;\n\n    for (var page = 0; page < RUNTIME_LIMITS.MAX_PAGES_PER_RUN; page++) {\n      if (Date.now() - startedMs > RUNTIME_LIMITS.MAX_RUNTIME_MS) {\n        pausedAtBudget = true;\n        break;\n      }\n      var batch = GmailApp.search(query, page * RUNTIME_LIMITS.PAGE_SIZE, RUNTIME_LIMITS.PAGE_SIZE);\n      if (!batch || !batch.length) break;\n      for (var b = 0; b < batch.length; b++) {\n        var tid = batch[b].getId();\n        if (!seenThreadIds[tid]) {\n          seenThreadIds[tid] = true;\n          allThreads.push(batch[b]);\n        }\n      }\n      if (batch.length < RUNTIME_LIMITS.PAGE_SIZE) break;\n    }\n\n    // Also pull newly user-flagged threads (`label:\"UPI-Watch/Flag-Failed\" -label:\"UPI-Watch/Flag-Ack\"`)\n    var flaggedThreads = GmailApp.search(\n      'label:\"' + flagLabelName + '\" -label:\"' + LABELS.FLAG_ACK + '\"',\n      0,\n      50\n    );\n    for (var f = 0; f < flaggedThreads.length; f++) {\n      var ftid = flaggedThreads[f].getId();\n      if (!seenThreadIds[ftid]) {\n        seenThreadIds[ftid] = true;\n        allThreads.push(flaggedThreads[f]);\n      }\n    }\n\n    var newRows = [];\n    var newlyParsed = [];\n    var messageIdToThread = {};\n\n    for (var i = 0; i < allThreads.length; i++) {\n      if (Date.now() - startedMs > RUNTIME_LIMITS.MAX_RUNTIME_MS) {\n        pausedAtBudget = true;\n        break;\n      }\n\n      var thread = allThreads[i];\n      var threadLabels = thread.getLabels().map(function (l) {\n        return l.getName();\n      });\n      var isThreadFlaggedFailed = threadLabels.indexOf(flagLabelName) !== -1;\n      var messages = thread.getMessages();\n\n      for (var j = 0; j < messages.length; j++) {\n        var msg = messages[j];\n        var msgId = msg.getId();\n        messageIdToThread[msgId] = thread;\n\n        if (existingMap[msgId]) {\n          if (isThreadFlaggedFailed && !existingMap[msgId].userFlaggedFailed) {\n            txnSheet.getRange(existingMap[msgId].rowIndex, 13).setValue(true);\n            existingMap[msgId].userFlaggedFailed = true;\n          }\n          continue;\n        }\n\n        var parsed = UpiWatchCore.parseUpiEmail(\n          {\n            messageId: msgId,\n            threadId: thread.getId(),\n            from: msg.getFrom(),\n            subject: msg.getSubject(),\n            body: msg.getPlainBody() || msg.getBody(),\n            date: msg.getDate(),\n            userFlaggedFailed: isThreadFlaggedFailed\n          },\n          {\n            subSmsThreshold: CONFIG.SUB_SMS_THRESHOLD_INR,\n            allowUnverifiedSender: false\n          }\n        );\n\n        if (!parsed) continue;\n\n        thread.addLabel(labels.ROOT);\n        if (parsed.type === 'DEBIT' || parsed.type === 'FAILED') {\n          thread.addLabel(labels.DEBITS);\n          if (parsed.isSub500) {\n            thread.addLabel(labels.SUB_500);\n          }\n        } else if (parsed.type === 'REVERSAL') {\n          thread.addLabel(labels.REVERSALS);\n        }\n\n        var gmailLink = 'https://mail.google.com/mail/u/0/#inbox/' + msgId;\n        newRows.push([\n          parsed.timestampIST,\n          parsed.txnDateIST,\n          UpiWatchCore.sanitizeSheetText(parsed.bankId),\n          parsed.type,\n          parsed.amount,\n          parsed.isSub500 ? 'YES' : 'NO',\n          parsed.accountLast4 ? 'XX' + parsed.accountLast4 : '',\n          UpiWatchCore.sanitizeSheetText(parsed.counterparty),\n          UpiWatchCore.sanitizeSheetText(parsed.vpa),\n          parsed.category,\n          parsed.utr ? \"'\" + parsed.utr : '',\n          '',\n          Boolean(parsed.userFlaggedFailed),\n          '=HYPERLINK(\"' + gmailLink + '\", \"Open\")',\n          msgId\n        ]);\n        existingMap[msgId] = { rowIndex: -1, userFlaggedFailed: Boolean(parsed.userFlaggedFailed) };\n        newlyParsed.push(parsed);\n      }\n\n      // Mark thread synced so future 5-min triggers skip re-reading it (quota safety!)\n      thread.addLabel(labels.SYNCED);\n      if (isThreadFlaggedFailed) {\n        thread.addLabel(labels.FLAG_ACK);\n      }\n    }\n\n    if (newRows.length > 0) {\n      var startRow = txnSheet.getLastRow() + 1;\n      txnSheet.getRange(startRow, 1, newRows.length, TXN_HEADERS.length).setValues(newRows);\n      formatTransactionRows_(txnSheet, startRow, newRows.length);\n    }\n\n    // 2. Reconcile ALL transactions in the sheet (handles manual checkboxes, P2P/P2M edits, & UTR credit reversals)\n    var analysis = reconcileAndDraftClaimsInternal_(ss, labels, messageIdToThread);\n\n    // 3. Push notifications for newly discovered transactions (optional ntfy.sh / Telegram)\n    if (!suppressPush && newlyParsed.length > 0) {\n      dispatchPushAlerts_(newlyParsed);\n    }\n\n    var statusLine =\n      UpiWatchCore.toISTTimestampString(new Date()) +\n      ' · +' + newRows.length + ' new · ' + analysis.summary.totalTransactions + ' total' +\n      (pausedAtBudget ? ' (paused at 4m budget, resumes next tick)' : ' (OK)');\n    PropertiesService.getUserProperties().setProperty(PROP_KEYS.LAST_SYNC_STATUS, statusLine);\n\n    return Object.assign({ newCount: newRows.length, pausedAtBudget: pausedAtBudget }, analysis.summary);\n  } finally {\n    lock.releaseLock();\n  }\n}\n\n/**\n * Re-reads Transactions tab (respecting any manual `Mark Failed` checkbox ticks or `P2P`/`P2M` edits),\n * recomputes RBI ₹100/day deadlines & penalties, updates `RBI Claims` tab, and creates Gmail Drafts.\n */\nfunction reconcileAndDraftClaims() {\n  var labels = ensureGmailLabels_();\n  var ss = getOrCreateSpreadsheet_();\n  ensureSheetStructure_(ss);\n  return reconcileAndDraftClaimsInternal_(ss, labels, {});\n}\n\nfunction reconcileAndDraftClaimsInternal_(ss, labels, messageIdToThread) {\n  var txnSheet = ss.getSheetByName(SHEETS.TRANSACTIONS);\n  var claimSheet = ss.getSheetByName(SHEETS.CLAIMS);\n  var lastRow = txnSheet.getLastRow();\n\n  if (lastRow < 2) {\n    updateDashboardMeta_(ss, 0);\n    return {\n      summary: {\n        totalTransactions: 0,\n        sub500DebitsCount: 0,\n        sub500DebitsAmount: 0,\n        actionableClaimsCount: 0,\n        totalCompensationOwed: 0\n      },\n      claims: []\n    };\n  }\n\n  var values = txnSheet.getRange(2, 1, lastRow - 1, TXN_HEADERS.length).getValues();\n  var txns = [];\n\n  for (var i = 0; i < values.length; i++) {\n    var row = values[i];\n    if (!row[1] && !row[4]) continue;\n    var tsStr = String(row[0] || '');\n    var isoGuess = tsStr.replace(' IST', '').replace(' ', 'T') + '+05:30';\n    var tsMs = Date.parse(isoGuess);\n    if (isNaN(tsMs)) {\n      tsMs = Date.parse(String(row[1]) + 'T12:00:00+05:30') || Date.now();\n    }\n\n    txns.push({\n      _sheetRow: i + 2,\n      timestampIST: tsStr,\n      timestampMs: tsMs,\n      txnDateIST: UpiWatchCore.toISTDateString(row[1]),\n      bankId: String(row[2] || 'OTHER').replace(/^'/, ''),\n      bankName: (UpiWatchCore.BANKS[String(row[2]).replace(/^'/, '')] || UpiWatchCore.BANKS.OTHER).name,\n      type: String(row[3] || 'DEBIT'),\n      amount: Number(row[4]) || 0,\n      isSub500: Number(row[4]) <= CONFIG.SUB_SMS_THRESHOLD_INR,\n      accountLast4: String(row[6] || '').replace(/^XX/i, ''),\n      counterparty: String(row[7] || '').replace(/^'/, ''),\n      vpa: String(row[8] || '').replace(/^'/, ''),\n      category: String(row[9] || 'P2P') === 'P2M' ? 'P2M' : 'P2P',\n      utr: String(row[10] || '').replace(/^'/, '').trim(),\n      userFlaggedFailed: row[12] === true || String(row[12]).toUpperCase() === 'TRUE',\n      messageId: String(row[14] || '')\n    });\n  }\n\n  var analysis = UpiWatchCore.analyzeTransactions(txns, {\n    asOfDateIST: UpiWatchCore.toISTDateString(new Date()),\n    retryWindowMinutes: CONFIG.RETRY_SUSPECT_WINDOW_MINUTES,\n    subSmsThreshold: CONFIG.SUB_SMS_THRESHOLD_INR\n  });\n\n  // Update the \"Alert / Flag\" column (col 12) in Transactions tab\n  var flagUpdates = [];\n  for (var r = 0; r < values.length; r++) {\n    flagUpdates.push(['']);\n  }\n\n  for (var j = 0; j < analysis.transactions.length; j++) {\n    var t = analysis.transactions[j];\n    var flagText = '';\n    if (t.rbiStatus === 'CLAIM_DUE_LATE_REVERSAL') {\n      flagText = 'RBI CLAIM DUE (LATE REVERSAL)';\n    } else if (t.rbiStatus === 'OVERDUE_UNREVERSED') {\n      flagText = 'RBI OVERDUE (₹100/DAY ACCRUING)';\n    } else if (t.rbiStatus === 'WITHIN_TAT_WATCHING') {\n      flagText = 'FAILED — WATCHING RBI TAT';\n    } else if (t.rbiStatus === 'REVERSED_ON_TIME') {\n      flagText = 'Reversed within TAT';\n    } else if (t.rbiStatus === 'COMPENSATION_PAID') {\n      flagText = 'RBI Penalty Paid';\n    } else if (t.inferredReversal) {\n      flagText = 'Auto-matched as UTR reversal';\n    } else if (t.possibleRetry) {\n      flagText = 'Possible Failed Retry (check!)';\n      if (labels && labels.RETRY_SUSPECT && t.messageId && messageIdToThread[t.messageId]) {\n        messageIdToThread[t.messageId].addLabel(labels.RETRY_SUSPECT);\n      }\n    }\n    if (t._sheetRow && t._sheetRow - 2 >= 0 && t._sheetRow - 2 < flagUpdates.length) {\n      flagUpdates[t._sheetRow - 2] = [flagText];\n    }\n  }\n  txnSheet.getRange(2, 12, flagUpdates.length, 1).setValues(flagUpdates);\n\n  // Sync RBI Claims tab + auto-create Gmail Drafts for actionable claims (idempotently across sheet + props)\n  var props = PropertiesService.getUserProperties();\n  var draftedMap = safeJsonParse_(props.getProperty(PROP_KEYS.DRAFTED_CLAIMS), {});\n  var existingSheetDrafts = readExistingDraftedClaimsFromSheet_(claimSheet);\n  var claimRows = [];\n\n  for (var c = 0; c < analysis.claims.length; c++) {\n    var claim = analysis.claims[c];\n    var isActionable =\n      claim.status === 'CLAIM_DUE_LATE_REVERSAL' || claim.status === 'OVERDUE_UNREVERSED';\n    var isDemo = String(claim.messageId || '').indexOf('demo-') === 0;\n    var alreadyDrafted = Boolean(draftedMap[claim.claimKey] || existingSheetDrafts[claim.claimKey]);\n\n    if (isActionable && CONFIG.AUTO_CREATE_RBI_GMAIL_DRAFTS && !isDemo && !alreadyDrafted) {\n      var draftSpec = UpiWatchCore.buildRbiClaimDraft(claim, {\n        customerName: CONFIG.CUSTOMER_NAME,\n        registeredMobile: CONFIG.REGISTERED_MOBILE\n      });\n      GmailApp.createDraft(draftSpec.to || '', draftSpec.subject, draftSpec.body);\n      draftedMap[claim.claimKey] = UpiWatchCore.toISTTimestampString(new Date());\n      alreadyDrafted = true;\n\n      if (labels && labels.RBI_CLAIM_DUE && claim.messageId && messageIdToThread[claim.messageId]) {\n        messageIdToThread[claim.messageId].addLabel(labels.RBI_CLAIM_DUE);\n      }\n      sendPushMessage_(\n        'RBI Claim Ready: ' + UpiWatchCore.formatINR(claim.compensationDue),\n        claim.bankName +\n          ' delayed failed UPI (' + UpiWatchCore.formatINR(claim.amount) +\n          ', UTR ' + (claim.utr || 'N/A') + ') by ' + claim.delayDays + 'd past ' + claim.tatLabel +\n          '. Gmail Draft created for review.'\n      );\n    }\n\n    claimRows.push([\n      claim.claimKey,\n      claim.txnDateIST,\n      UpiWatchCore.sanitizeSheetText(claim.bankId),\n      claim.amount,\n      UpiWatchCore.sanitizeSheetText(claim.counterparty),\n      UpiWatchCore.sanitizeSheetText(claim.vpa),\n      claim.utr ? \"'\" + claim.utr : '',\n      claim.category,\n      claim.tatLabel,\n      claim.deadlineIST,\n      claim.reversalDateIST || 'PENDING',\n      claim.delayDays,\n      claim.compensationDue,\n      claim.suoMotuPaid ? 'YES' : 'NO',\n      claim.status,\n      alreadyDrafted ? 'Draft in Gmail' : isDemo ? 'Demo only' : '—',\n      claim.source\n    ]);\n  }\n\n  props.setProperty(PROP_KEYS.DRAFTED_CLAIMS, JSON.stringify(pruneMap_(draftedMap, RUNTIME_LIMITS.MAX_PROP_ENTRIES)));\n\n  if (claimSheet.getLastRow() > 1) {\n    claimSheet.getRange(2, 1, claimSheet.getLastRow() - 1, CLAIM_HEADERS.length).clearContent();\n  }\n  if (claimRows.length > 0) {\n    claimSheet.getRange(2, 1, claimRows.length, CLAIM_HEADERS.length).setValues(claimRows);\n    claimSheet.getRange(2, 4, claimRows.length, 1).setNumberFormat('₹#,##0.00');\n    claimSheet.getRange(2, 13, claimRows.length, 1).setNumberFormat('₹#,##0');\n  }\n\n  updateDashboardMeta_(ss, analysis.summary.retrySuspectCount);\n  return analysis;\n}\n\n/* ============================================================================\n * DAILY 9 PM IST SUMMARY EMAIL & OPTIONAL PUSH ALERTS (ntfy.sh / Telegram)\n * ==========================================================================*/\n\nfunction sendDailyDigest() {\n  var ss = getOrCreateSpreadsheet_();\n  ensureSheetStructure_(ss);\n  var analysis = reconcileAndDraftClaims();\n  var todayIST = UpiWatchCore.toISTDateString(new Date());\n\n  var todaySub500 = analysis.transactions.filter(function (t) {\n    return t.type === 'DEBIT' && t.txnDateIST === todayIST && t.isSub500;\n  });\n  var retrySuspects = analysis.transactions.filter(function (t) {\n    return t.possibleRetry && t.txnDateIST === todayIST;\n  });\n  var actionable = analysis.actionableClaims;\n\n  if (todaySub500.length === 0 && retrySuspects.length === 0 && actionable.length === 0) {\n    Logger.log('Daily digest skipped: ₹0 sub-500 debits today and 0 RBI claims due.');\n    return;\n  }\n\n  var me = Session.getActiveUser().getEmail();\n  if (!me) return;\n\n  var todayTotal = todaySub500.reduce(function (s, t) {\n    return s + t.amount;\n  }, 0);\n\n  var subject =\n    'UPI Watch (' + todayIST + '): ' +\n    todaySub500.length + ' sub-₹' + CONFIG.SUB_SMS_THRESHOLD_INR + ' txns (' +\n    UpiWatchCore.formatINR(todayTotal) + ')' +\n    (actionable.length > 0\n      ? ' · ' + UpiWatchCore.formatINR(analysis.summary.totalCompensationOwed) + ' RBI claim due'\n      : '');\n\n  var rowsHtml = todaySub500\n    .map(function (t) {\n      return (\n        '<tr>' +\n        '<td style=\"padding:6px 10px;border-bottom:1px solid #e6e0d4;\">' + escapeHtml_(t.timestampIST.slice(11, 16)) + '</td>' +\n        '<td style=\"padding:6px 10px;border-bottom:1px solid #e6e0d4;\">' + escapeHtml_(t.bankId) + '</td>' +\n        '<td style=\"padding:6px 10px;border-bottom:1px solid #e6e0d4;\">' + escapeHtml_(t.counterparty) + '</td>' +\n        '<td style=\"padding:6px 10px;border-bottom:1px solid #e6e0d4;font-weight:700;text-align:right;\">' + escapeHtml_(UpiWatchCore.formatINR(t.amount)) + '</td>' +\n        '</tr>'\n      );\n    })\n    .join('');\n\n  var claimsHtml = actionable\n    .map(function (c) {\n      return (\n        '<li style=\"margin-bottom:6px;\"><strong>' + escapeHtml_(c.bankName) + '</strong> — ' +\n        escapeHtml_(UpiWatchCore.formatINR(c.amount)) + ' (' + escapeHtml_(c.counterparty) + ', UTR ' +\n        escapeHtml_(c.utr || 'N/A') + ') delayed <strong>' + c.delayDays + ' days</strong> past ' +\n        escapeHtml_(c.tatLabel) + ' &rarr; <strong style=\"color:#b42318;\">' +\n        escapeHtml_(UpiWatchCore.formatINR(c.compensationDue)) + ' owed</strong> (Draft ready in Gmail Drafts)</li>'\n      );\n    })\n    .join('');\n\n  var retryHtml = retrySuspects.length\n    ? '<p style=\"background:#fff7ed;border-left:3px solid #d97706;padding:10px 12px;\"><strong>Possible Failed-Retry Detected Today (' +\n      retrySuspects.length +\n      '):</strong> You paid the exact same amount to the same VPA within ' +\n      CONFIG.RETRY_SUSPECT_WINDOW_MINUTES +\n      ' minutes. Check the Transactions sheet and tick <code>Mark Failed</code> if the first payment failed.</p>'\n    : '';\n\n  var htmlBody =\n    '<div style=\"font-family:-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;max-width:600px;color:#18181b;line-height:1.5;\">' +\n    '<h2 style=\"margin:0 0 6px;\">UPI Watch · Daily Sub-₹' + CONFIG.SUB_SMS_THRESHOLD_INR + ' Digest</h2>' +\n    '<p style=\"margin:0 0 16px;color:#52525b;\">' + todayIST + ' (IST) — Catching every rupee bank SMS no longer sends.</p>' +\n    '<div style=\"background:#f6f2ea;padding:14px 16px;border-radius:8px;margin-bottom:16px;\">' +\n    '<strong>Today (&le; ₹' + CONFIG.SUB_SMS_THRESHOLD_INR + '):</strong> ' + todaySub500.length + ' payments totaling <strong>' + UpiWatchCore.formatINR(todayTotal) + '</strong><br>' +\n    '<strong>Actionable RBI ₹100/day Claims:</strong> ' + actionable.length + ' (' + UpiWatchCore.formatINR(analysis.summary.totalCompensationOwed) + ' owed)' +\n    '</div>' +\n    retryHtml +\n    (todaySub500.length\n      ? '<table style=\"width:100%;border-collapse:collapse;font-size:14px;margin-bottom:16px;\">' +\n        '<thead><tr style=\"text-align:left;background:#18181b;color:#fff;\">' +\n        '<th style=\"padding:7px 10px;\">Time</th><th style=\"padding:7px 10px;\">Bank</th><th style=\"padding:7px 10px;\">Paid To</th><th style=\"padding:7px 10px;text-align:right;\">Amount</th>' +\n        '</tr></thead><tbody>' + rowsHtml + '</tbody></table>'\n      : '') +\n    (actionable.length\n      ? '<h3 style=\"margin:12px 0 6px;color:#b42318;\">RBI ₹100/Day Claims (RBI/DPSS/2026-27/484)</h3><ul style=\"padding-left:18px;\">' + claimsHtml + '</ul>'\n      : '') +\n    '<p style=\"margin-top:16px;\"><a href=\"' + ss.getUrl() + '\" style=\"display:inline-block;background:#18181b;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;font-weight:600;\">Open UPI Watch Sheet</a></p>' +\n    '</div>';\n\n  GmailApp.sendEmail(me, subject, 'Open HTML view to see your UPI Watch daily digest: ' + ss.getUrl(), {\n    htmlBody: htmlBody\n  });\n}\n\nfunction dispatchPushAlerts_(newlyParsed) {\n  if (!CONFIG.NTFY_TOPIC && !(CONFIG.TELEGRAM_BOT_TOKEN && CONFIG.TELEGRAM_CHAT_ID)) {\n    return;\n  }\n  var props = PropertiesService.getUserProperties();\n  var pushed = safeJsonParse_(props.getProperty(PROP_KEYS.PUSHED_MSG_IDS), {});\n\n  for (var i = 0; i < newlyParsed.length; i++) {\n    var t = newlyParsed[i];\n    if (pushed[t.messageId]) continue;\n    if (t.type !== 'DEBIT' && t.type !== 'FAILED' && t.type !== 'REVERSAL') continue;\n    if (t.type === 'DEBIT' && CONFIG.PUSH_ONLY_SUB_500 && !t.isSub500) continue;\n\n    var title =\n      t.type === 'FAILED'\n        ? 'Failed UPI: ' + UpiWatchCore.formatINR(t.amount)\n        : t.type === 'REVERSAL'\n          ? 'UPI Reversed: ' + UpiWatchCore.formatINR(t.amount)\n          : (t.isSub500 ? 'UPI <=₹' + CONFIG.SUB_SMS_THRESHOLD_INR + ': ' : 'UPI Debit: ') +\n            UpiWatchCore.formatINR(t.amount);\n\n    var body =\n      t.bankId + ' XX' + (t.accountLast4 || '----') + ' · ' + t.counterparty +\n      (t.utr ? ' · UTR ' + t.utr : '') + ' · ' + t.timestampIST;\n\n    sendPushMessage_(title, body);\n    pushed[t.messageId] = Date.now();\n  }\n\n  props.setProperty(PROP_KEYS.PUSHED_MSG_IDS, JSON.stringify(pruneMap_(pushed, RUNTIME_LIMITS.MAX_PROP_ENTRIES)));\n}\n\nfunction sendPushMessage_(title, body) {\n  if (CONFIG.NTFY_TOPIC) {\n    try {\n      var url =\n        String(CONFIG.NTFY_SERVER || 'https://ntfy.sh').replace(/\\/+$/, '') +\n        '/' +\n        encodeURIComponent(CONFIG.NTFY_TOPIC);\n      UrlFetchApp.fetch(url, {\n        method: 'post',\n        payload: body,\n        headers: {\n          Title: title,\n          Tags: 'money_with_wings'\n        },\n        muteHttpExceptions: true\n      });\n    } catch (e) {\n      Logger.log('ntfy push failed: ' + e);\n    }\n  }\n\n  if (CONFIG.TELEGRAM_BOT_TOKEN && CONFIG.TELEGRAM_CHAT_ID) {\n    try {\n      var tgUrl = 'https://api.telegram.org/bot' + CONFIG.TELEGRAM_BOT_TOKEN + '/sendMessage';\n      UrlFetchApp.fetch(tgUrl, {\n        method: 'post',\n        contentType: 'application/json',\n        payload: JSON.stringify({\n          chat_id: CONFIG.TELEGRAM_CHAT_ID,\n          text: title + '\\n' + body\n        }),\n        muteHttpExceptions: true\n      });\n    } catch (e) {\n      Logger.log('Telegram push failed: ' + e);\n    }\n  }\n}\n\n/* ============================================================================\n * SAFE DEMO MODE (For Screen-Recording / Testing Without Exposing Real Bank Data)\n * ==========================================================================*/\n\nfunction seedDemoData() {\n  var ss = getOrCreateSpreadsheet_();\n  ensureSheetStructure_(ss);\n  var txnSheet = ss.getSheetByName(SHEETS.TRANSACTIONS);\n  var existingMap = readExistingTransactionsMap_(txnSheet);\n  var demoEmails = UpiWatchCore.getDemoEmails(UpiWatchCore.toISTDateString(new Date()));\n  var rows = [];\n\n  for (var i = 0; i < demoEmails.length; i++) {\n    var em = demoEmails[i];\n    if (existingMap[em.messageId]) continue;\n    var p = UpiWatchCore.parseUpiEmail(em, {\n      subSmsThreshold: CONFIG.SUB_SMS_THRESHOLD_INR,\n      allowUnverifiedSender: false\n    });\n    if (!p) continue;\n    rows.push([\n      p.timestampIST,\n      p.txnDateIST,\n      UpiWatchCore.sanitizeSheetText(p.bankId),\n      p.type,\n      p.amount,\n      p.isSub500 ? 'YES' : 'NO',\n      p.accountLast4 ? 'XX' + p.accountLast4 : '',\n      UpiWatchCore.sanitizeSheetText(p.counterparty),\n      UpiWatchCore.sanitizeSheetText(p.vpa),\n      p.category,\n      p.utr ? \"'\" + p.utr : '',\n      '',\n      false,\n      'Demo Fixture',\n      p.messageId\n    ]);\n  }\n\n  if (rows.length > 0) {\n    var startRow = txnSheet.getLastRow() + 1;\n    txnSheet.getRange(startRow, 1, rows.length, TXN_HEADERS.length).setValues(rows);\n    formatTransactionRows_(txnSheet, startRow, rows.length);\n  }\n\n  reconcileAndDraftClaims();\n}\n\nfunction clearDemoData() {\n  var ss = getOrCreateSpreadsheet_();\n  var txnSheet = ss.getSheetByName(SHEETS.TRANSACTIONS);\n  if (!txnSheet || txnSheet.getLastRow() < 2) return;\n\n  var ids = txnSheet.getRange(2, 15, txnSheet.getLastRow() - 1, 1).getValues();\n  for (var i = ids.length - 1; i >= 0; i--) {\n    if (String(ids[i][0]).indexOf('demo-') === 0) {\n      txnSheet.deleteRow(i + 2);\n    }\n  }\n  reconcileAndDraftClaims();\n}\n\n/* ============================================================================\n * SPREADSHEET, CONDITIONAL FORMATTING & GMAIL HELPERS\n * ==========================================================================*/\n\nfunction ensureGmailLabels_() {\n  var out = {};\n  var keys = Object.keys(LABELS);\n  for (var i = 0; i < keys.length; i++) {\n    var name = LABELS[keys[i]];\n    out[keys[i]] = GmailApp.getUserLabelByName(name) || GmailApp.createLabel(name);\n  }\n  return out;\n}\n\nfunction getOrCreateSpreadsheet_() {\n  var active = SpreadsheetApp.getActiveSpreadsheet();\n  if (active) return active;\n\n  var props = PropertiesService.getUserProperties();\n  var savedId = props.getProperty(PROP_KEYS.SPREADSHEET_ID);\n  if (savedId) {\n    try {\n      return SpreadsheetApp.openById(savedId);\n    } catch (e) {\n      Logger.log('Saved spreadsheet unreachable; creating a new one.');\n    }\n  }\n\n  var ss = SpreadsheetApp.create('UPI Watch — Sub-₹500 Alerts & RBI ₹100/day Tracker');\n  props.setProperty(PROP_KEYS.SPREADSHEET_ID, ss.getId());\n  return ss;\n}\n\nfunction ensureSheetStructure_(ss) {\n  var dash = ss.getSheetByName(SHEETS.DASHBOARD);\n  if (!dash) {\n    var first = ss.getSheets()[0];\n    dash = first && first.getLastRow() === 0 ? first.setName(SHEETS.DASHBOARD) : ss.insertSheet(SHEETS.DASHBOARD, 0);\n    buildDashboardSheet_(dash);\n  }\n\n  var txns = ss.getSheetByName(SHEETS.TRANSACTIONS);\n  if (!txns) {\n    txns = ss.insertSheet(SHEETS.TRANSACTIONS);\n    txns.getRange(1, 1, 1, TXN_HEADERS.length).setValues([TXN_HEADERS]);\n    styleHeaderRow_(txns, TXN_HEADERS.length, '#18181b');\n    txns.setFrozenRows(1);\n    txns.setColumnWidths(1, 15, 130);\n    txns.setColumnWidth(8, 200);\n    txns.setColumnWidth(9, 200);\n    txns.setColumnWidth(12, 230);\n    txns.hideColumns(15);\n    applyTransactionsConditionalFormatting_(txns);\n  }\n\n  var claims = ss.getSheetByName(SHEETS.CLAIMS);\n  if (!claims) {\n    claims = ss.insertSheet(SHEETS.CLAIMS);\n    claims.getRange(1, 1, 1, CLAIM_HEADERS.length).setValues([CLAIM_HEADERS]);\n    styleHeaderRow_(claims, CLAIM_HEADERS.length, '#991b1b');\n    claims.setFrozenRows(1);\n    claims.setColumnWidths(1, 17, 125);\n    claims.setColumnWidth(5, 180);\n    claims.setColumnWidth(15, 195);\n    claims.hideColumns(1);\n    applyClaimsConditionalFormatting_(claims);\n  }\n}\n\nfunction applyTransactionsConditionalFormatting_(sheet) {\n  try {\n    if (typeof SpreadsheetApp.newConditionalFormatRule !== 'function') return;\n    var flagRange = sheet.getRange('L2:L2000');\n    var subRange = sheet.getRange('F2:F2000');\n    var rules = [\n      SpreadsheetApp.newConditionalFormatRule()\n        .whenTextContains('RBI')\n        .setBackground('#FEF2F2')\n        .setFontColor('#991B1B')\n        .setBold(true)\n        .setRanges([flagRange])\n        .build(),\n      SpreadsheetApp.newConditionalFormatRule()\n        .whenTextContains('Retry')\n        .setBackground('#FFFBEB')\n        .setFontColor('#B45309')\n        .setBold(true)\n        .setRanges([flagRange])\n        .build(),\n      SpreadsheetApp.newConditionalFormatRule()\n        .whenTextContains('Reversed within TAT')\n        .setBackground('#ECFDF3')\n        .setFontColor('#146C43')\n        .setRanges([flagRange])\n        .build(),\n      SpreadsheetApp.newConditionalFormatRule()\n        .whenTextEqualTo('YES')\n        .setBackground('#EDE9FE')\n        .setFontColor('#5B21B6')\n        .setBold(true)\n        .setRanges([subRange])\n        .build()\n    ];\n    sheet.setConditionalFormatRules(rules);\n  } catch (e) {\n    // Optional visual enhancement\n  }\n}\n\nfunction applyClaimsConditionalFormatting_(sheet) {\n  try {\n    if (typeof SpreadsheetApp.newConditionalFormatRule !== 'function') return;\n    var statusRange = sheet.getRange('O2:O1000');\n    var rules = [\n      SpreadsheetApp.newConditionalFormatRule()\n        .whenTextContains('CLAIM_DUE')\n        .setBackground('#FEF2F2')\n        .setFontColor('#991B1B')\n        .setBold(true)\n        .setRanges([statusRange])\n        .build(),\n      SpreadsheetApp.newConditionalFormatRule()\n        .whenTextContains('OVERDUE')\n        .setBackground('#FEF2F2')\n        .setFontColor('#991B1B')\n        .setBold(true)\n        .setRanges([statusRange])\n        .build(),\n      SpreadsheetApp.newConditionalFormatRule()\n        .whenTextContains('ON_TIME')\n        .setBackground('#ECFDF3')\n        .setFontColor('#146C43')\n        .setRanges([statusRange])\n        .build()\n    ];\n    sheet.setConditionalFormatRules(rules);\n  } catch (e) {\n    // Optional visual enhancement\n  }\n}\n\nfunction buildDashboardSheet_(dash) {\n  dash.setHiddenGridlines(true);\n  dash.setColumnWidth(1, 30);\n  dash.setColumnWidth(2, 270);\n  dash.setColumnWidth(3, 190);\n  dash.setColumnWidth(4, 240);\n  dash.setColumnWidth(5, 190);\n\n  dash.getRange('B2:E2').merge()\n    .setValue('UPI WATCH — Sub-₹500 Ledger & RBI ₹100/Day Tracker')\n    .setFontFamily('Georgia')\n    .setFontSize(18)\n    .setFontWeight('bold')\n    .setFontColor('#141413');\n\n  dash.getRange('B3:E3').merge()\n    .setValue('Tracks mandatory bank UPI emails after HDFC (Jan 1) & ICICI (Jan 7) SMS cutoffs + enforces RBI/DPSS/2026-27/484 (Dec 24, 2026).')\n    .setFontSize(10)\n    .setFontColor('#52525b');\n\n  var cards = [\n    [\n      'Sub-₹' + CONFIG.SUB_SMS_THRESHOLD_INR + ' Spend (All Tracked)',\n      '=SUMIFS(Transactions!E:E, Transactions!D:D, \"DEBIT\", Transactions!F:F, \"YES\")',\n      'Sub-₹' + CONFIG.SUB_SMS_THRESHOLD_INR + ' Txn Count',\n      '=COUNTIFS(Transactions!D:D, \"DEBIT\", Transactions!F:F, \"YES\")'\n    ],\n    [\n      'Total UPI Debits Tracked',\n      '=SUMIFS(Transactions!E:E, Transactions!D:D, \"DEBIT\")',\n      'Possible Failed Retries',\n      0\n    ],\n    [\n      'RBI ₹100/Day Compensation Owed',\n      '=SUMIFS(\\'RBI Claims\\'!M:M, \\'RBI Claims\\'!O:O, \"CLAIM_DUE_LATE_REVERSAL\") + SUMIFS(\\'RBI Claims\\'!M:M, \\'RBI Claims\\'!O:O, \"OVERDUE_UNREVERSED\")',\n      'Actionable RBI Claims',\n      '=COUNTIF(\\'RBI Claims\\'!O:O, \"CLAIM_DUE_LATE_REVERSAL\") + COUNTIF(\\'RBI Claims\\'!O:O, \"OVERDUE_UNREVERSED\")'\n    ]\n  ];\n\n  var rowPtr = 5;\n  for (var i = 0; i < cards.length; i++) {\n    dash.getRange(rowPtr, 2).setValue(cards[i][0]).setFontWeight('bold').setBackground('#f6f2ea').setFontColor('#3f3f46');\n    dash.getRange(rowPtr, 3).setFormula(cards[i][1]).setFontSize(14).setFontWeight('bold').setBackground('#f6f2ea').setNumberFormat('₹#,##0.00');\n    dash.getRange(rowPtr, 4).setValue(cards[i][2]).setFontWeight('bold').setBackground('#f6f2ea').setFontColor('#3f3f46');\n    if (String(cards[i][3]).charAt(0) === '=') {\n      dash.getRange(rowPtr, 5).setFormula(cards[i][3]);\n    } else {\n      dash.getRange(rowPtr, 5).setValue(cards[i][3]);\n    }\n    dash.getRange(rowPtr, 5).setFontSize(14).setFontWeight('bold').setBackground('#f6f2ea').setNumberFormat('#,##0');\n    dash.setRowHeight(rowPtr, 34);\n    rowPtr += 2;\n  }\n\n  dash.getRange('B9:C9').setBackground('#fef2f2').setFontColor('#991b1b');\n  dash.getRange('D9:E9').setBackground('#fef2f2').setFontColor('#991b1b');\n\n  dash.getRange('B12:E12').merge()\n    .setValue('HOW TO CATCH A SILENT FAILED UPI DEBIT')\n    .setFontWeight('bold').setFontSize(11).setFontColor('#141413');\n  dash.getRange('B13:E15').merge()\n    .setWrap(true)\n    .setVerticalAlignment('top')\n    .setValue(\n      '1. Automatic: If your bank sends a late reversal email (or a credit matching the same 12-digit UTR > T+1 day P2P / > T+5 days P2M), UPI Watch calculates ₹100/day and puts a ready-to-send Draft in Gmail Drafts.\\n' +\n      '2. Silent failure (money left your account, receiver never got it): Tick \"Mark Failed\" in the Transactions tab OR apply Gmail label \"UPI-Watch/Flag-Failed\" on your phone.\\n' +\n      '3. Possible Retry alerts: Paying the exact same ₹ amount to the same VPA within 5 minutes is auto-highlighted so you catch failed retries fast.'\n    )\n    .setFontColor('#3f3f46')\n    .setFontSize(10);\n\n  dash.getRange('B17').setValue('Last Synced (IST):').setFontWeight('bold').setFontColor('#52525b');\n  dash.getRange('C17').setValue('Not synced yet').setFontColor('#52525b');\n  dash.getRange('D17').setValue('Script Version:').setFontWeight('bold').setFontColor('#52525b');\n  dash.getRange('E17').setValue('v' + UpiWatchCore.VERSION).setFontColor('#52525b');\n}\n\nfunction updateDashboardMeta_(ss, retryCount) {\n  var dash = ss.getSheetByName(SHEETS.DASHBOARD);\n  if (!dash) return;\n  dash.getRange('E7').setValue(retryCount || 0);\n  dash.getRange('C17').setValue(UpiWatchCore.toISTTimestampString(new Date()));\n}\n\nfunction styleHeaderRow_(sheet, numCols, bgHex) {\n  sheet\n    .getRange(1, 1, 1, numCols)\n    .setBackground(bgHex)\n    .setFontColor('#ffffff')\n    .setFontWeight('bold')\n    .setFontSize(10);\n  sheet.setRowHeight(1, 30);\n}\n\nfunction formatTransactionRows_(sheet, startRow, count) {\n  sheet.getRange(startRow, 5, count, 1).setNumberFormat('₹#,##0.00');\n  sheet.getRange(startRow, 13, count, 1).insertCheckboxes();\n  var catRule = SpreadsheetApp.newDataValidation()\n    .requireValueInList(['P2P', 'P2M'], true)\n    .setAllowInvalid(false)\n    .build();\n  sheet.getRange(startRow, 10, count, 1).setDataValidation(catRule);\n}\n\nfunction readExistingTransactionsMap_(txnSheet) {\n  var map = {};\n  var lastRow = txnSheet.getLastRow();\n  if (lastRow < 2) return map;\n  var data = txnSheet.getRange(2, 13, lastRow - 1, 3).getValues();\n  for (var i = 0; i < data.length; i++) {\n    var msgId = String(data[i][2] || '').trim();\n    if (msgId) {\n      map[msgId] = {\n        rowIndex: i + 2,\n        userFlaggedFailed: data[i][0] === true || String(data[i][0]).toUpperCase() === 'TRUE'\n      };\n    }\n  }\n  return map;\n}\n\nfunction readExistingDraftedClaimsFromSheet_(claimSheet) {\n  var map = {};\n  if (!claimSheet || claimSheet.getLastRow() < 2) return map;\n  var keys = claimSheet.getRange(2, 1, claimSheet.getLastRow() - 1, 1).getValues();\n  var statuses = claimSheet.getRange(2, 16, claimSheet.getLastRow() - 1, 1).getValues();\n  for (var i = 0; i < keys.length; i++) {\n    var k = String(keys[i][0] || '').trim();\n    if (k && String(statuses[i][0] || '').indexOf('Draft') !== -1) {\n      map[k] = true;\n    }\n  }\n  return map;\n}\n\nfunction pruneMap_(obj, maxEntries) {\n  var keys = Object.keys(obj || {});\n  if (keys.length <= maxEntries) return obj || {};\n  var trimmed = {};\n  var start = keys.length - maxEntries;\n  for (var i = start; i < keys.length; i++) {\n    trimmed[keys[i]] = obj[keys[i]];\n  }\n  return trimmed;\n}\n\nfunction safeJsonParse_(str, fallback) {\n  if (!str) return fallback;\n  try {\n    return JSON.parse(str);\n  } catch (e) {\n    return fallback;\n  }\n}\n\nfunction escapeHtml_(s) {\n  return String(s || '')\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;')\n    .replace(/\"/g, '&quot;');\n}\n\n// ============================================================================\n// CORE PARSER & RBI ₹100/DAY TAT ENGINE (Auto-bundled from src/core.js)\n// ============================================================================\n\n/**\n * UPI Watch — Core Parser, RBI ₹100/Day TAT Engine & Escalation Draft Builder\n *\n * Pure JavaScript (ES2019+ compatible with Google Apps Script V8, Node.js, and Browsers).\n * Zero external dependencies. Runs 100% locally inside your own Google account or browser.\n *\n * Regulatory References:\n *  - RBI (Digital Payments – Customer Protection) Directions, 2026\n *    Notification: RBI/DPSS/2026-27/484 (dated December 24, 2026)\n *  - Harmonisation of Turn Around Time (TAT) and customer compensation for failed transactions\n *    Circular: DPSS.CO.PD No.629/02.01.014/2019-20 (dated September 20, 2019)\n *  - HDFC Bank (Jan 1, 2027) & ICICI Bank (Jan 7, 2027) sub-₹500 SMS cutoff:\n *    Email alerts remain mandatory for every transaction of any amount.\n */\n\nconst UpiWatchCore = (function () {\n  'use strict';\n\n  const VERSION = '1.1.0';\n  const IST_OFFSET_MS = 330 * 60 * 1000; // UTC+05:30 (India Standard Time — no DST)\n  const MS_PER_DAY = 24 * 60 * 60 * 1000;\n  const RBI_PENALTY_PER_DAY_INR = 100;\n  const DEFAULT_SUB_SMS_THRESHOLD_INR = 500;\n\n  const BANKS = {\n    HDFC: {\n      id: 'HDFC',\n      name: 'HDFC Bank',\n      domains: ['hdfcbank.net', 'hdfcbank.com', 'hdfcbank.bank.in', 'hdfc.bank.in'],\n      smsCutoffDate: '2027-01-01',\n      smsCutoffThreshold: 500,\n      grievanceEmail: 'pnohdfcbank@hdfc.bank.in',\n      grievancePortal: 'https://www.hdfc.bank.in',\n      tollFree: '1800 258 3838',\n      escalationNote:\n        'HDFC Bank asks customers to log a Level-1 UPI dispute via HDFC NetBanking / MobileBanking / UPI app first, then escalate with the SR number to the Principal Nodal Officer (pnohdfcbank@hdfc.bank.in).'\n    },\n    ICICI: {\n      id: 'ICICI',\n      name: 'ICICI Bank',\n      domains: ['icicibank.com', 'icici.bank.in', 'icicibank.bank.in'],\n      smsCutoffDate: '2027-01-07',\n      smsCutoffThreshold: 500,\n      grievanceEmail: 'pno@icicibank.com',\n      grievancePortal: 'https://www.icici.bank.in/complaint',\n      tollFree: '1800 1080',\n      escalationNote:\n        'Raise the initial ticket on https://www.icici.bank.in/complaint or iMobile, and escalate to pno@icicibank.com if unresolved.'\n    },\n    SBI: {\n      id: 'SBI',\n      name: 'State Bank of India',\n      domains: ['alerts.sbi.co.in', 'sbi.co.in', 'sbi.bank.in'],\n      smsCutoffDate: null,\n      smsCutoffThreshold: 500,\n      grievanceEmail: 'customercare@sbi.co.in',\n      grievancePortal: 'https://crcf.sbi.co.in/ccf/',\n      tollFree: '1800 1234',\n      escalationNote: 'Log the complaint at customercare@sbi.co.in or https://crcf.sbi.co.in/ccf/.'\n    },\n    AXIS: {\n      id: 'AXIS',\n      name: 'Axis Bank',\n      domains: ['axisbank.com', 'axis.bank.in'],\n      smsCutoffDate: null,\n      smsCutoffThreshold: 500,\n      grievanceEmail: 'nodal.officer@axis.bank.in',\n      grievancePortal: 'https://application.axis.bank.in/webforms/axis-support/index.aspx',\n      tollFree: '1860 419 5555',\n      escalationNote:\n        'Log Level-1 ticket via Axis Support webform and escalate with ticket ID to nodal.officer@axis.bank.in or pno@axis.bank.in.'\n    },\n    KOTAK: {\n      id: 'KOTAK',\n      name: 'Kotak Mahindra Bank',\n      domains: ['kotak.com', 'kotak.bank.in', 'kotak811.bank.in'],\n      smsCutoffDate: null,\n      smsCutoffThreshold: 500,\n      grievanceEmail: 'customersupport@kotak.bank.in',\n      grievancePortal: 'https://www.kotak.bank.in',\n      tollFree: '1860 266 2666',\n      escalationNote:\n        'Send to customersupport@kotak.bank.in; escalate with SR number to nodalofficer@kotak.com or pno@kotak.com.'\n    },\n    IDFC: {\n      id: 'IDFC',\n      name: 'IDFC FIRST Bank',\n      domains: ['idfcfirstbank.com', 'idfcfirst.bank.in'],\n      smsCutoffDate: null,\n      smsCutoffThreshold: 500,\n      grievanceEmail: 'pno@idfcfirstbank.com',\n      grievancePortal: 'https://www.idfcfirstbank.com',\n      tollFree: '1800 10 888',\n      escalationNote:\n        'Log the initial UPI complaint in the IDFC FIRST app or call 1800 10 888, then escalate with the SR number to pno@idfcfirstbank.com.'\n    },\n    FEDERAL: {\n      id: 'FEDERAL',\n      name: 'Federal Bank',\n      domains: ['federalbank.co.in', 'federal.bank.in'],\n      smsCutoffDate: null,\n      smsCutoffThreshold: 500,\n      grievanceEmail: 'contact@federalbank.co.in',\n      grievancePortal: 'https://www.federalbank.co.in',\n      tollFree: '1800 425 1199',\n      escalationNote:\n        'Send to contact@federalbank.co.in with your UTR and escalate via Federal Bank grievance portal if unresolved.'\n    },\n    YES: {\n      id: 'YES',\n      name: 'YES Bank',\n      domains: ['yesbank.in', 'yes.bank.in'],\n      smsCutoffDate: null,\n      smsCutoffThreshold: 500,\n      grievanceEmail: 'yestouch@yesbank.in',\n      grievancePortal: 'https://www.yesbank.in',\n      tollFree: '1800 1200',\n      escalationNote:\n        'Send to yestouch@yesbank.in with your UTR and escalate to YES Bank Principal Nodal Officer if unresolved.'\n    },\n    OTHER: {\n      id: 'OTHER',\n      name: 'Your Bank',\n      domains: [],\n      smsCutoffDate: null,\n      smsCutoffThreshold: 500,\n      grievanceEmail: '',\n      grievancePortal: 'https://cms.rbi.org.in/',\n      tollFree: '',\n      escalationNote:\n        'Replace the recipient with your bank’s official Nodal Officer email. If unresolved after 30 days, file on RBI CMS (https://cms.rbi.org.in/).'\n    }\n  };\n\n  const SUPPORTED_BANK_IDS = ['HDFC', 'ICICI', 'SBI', 'AXIS', 'KOTAK', 'IDFC', 'FEDERAL', 'YES'];\n\n  // Non-VPA email domains we must never misidentify as a UPI VPA handle\n  const NON_VPA_EMAIL_DOMAINS = new Set([\n    'hdfcbank.net',\n    'hdfcbank.com',\n    'hdfcbank.bank.in',\n    'hdfc.bank.in',\n    'icicibank.com',\n    'icici.bank.in',\n    'icicibank.bank.in',\n    'sbi.co.in',\n    'alerts.sbi.co.in',\n    'sbi.bank.in',\n    'axisbank.com',\n    'axis.bank.in',\n    'kotak.com',\n    'kotak.bank.in',\n    'kotak811.bank.in',\n    'idfcfirstbank.com',\n    'idfcfirst.bank.in',\n    'federalbank.co.in',\n    'federal.bank.in',\n    'yesbank.in',\n    'yes.bank.in',\n    'gmail.com',\n    'googlemail.com',\n    'yahoo.com',\n    'yahoo.co.in',\n    'outlook.com',\n    'hotmail.com',\n    'icloud.com',\n    'proton.me',\n    'protonmail.com',\n    'rbi.org.in',\n    'npci.org.in'\n  ]);\n\n  const MERCHANT_VPA_PATTERNS = [\n    /^paytmqr/i,\n    /^paytm[-.]/i,\n    /^bharatpe/i,\n    /^gpay[-.]/i,\n    /^phonepemerchant/i,\n    /^q\\d+@/i,\n    /^bqr/i,\n    /\\.rzp@/i,\n    /\\.payu@/i,\n    /\\.cf@/i,\n    /razorpay/i,\n    /billdesk/i,\n    /cashfree/i,\n    /juspay/i,\n    /ccavenue/i,\n    /pinelabs/i,\n    /ezetap/i,\n    /merchant/i,\n    /\\.pos@/i,\n    /swiggy/i,\n    /zomato/i,\n    /zepto/i,\n    /blinkit/i,\n    /instamart/i,\n    /bigbasket/i,\n    /amazon/i,\n    /flipkart/i,\n    /myntra/i,\n    /nykaa/i,\n    /uber/i,\n    /olacabs/i,\n    /rapido/i,\n    /irctc/i,\n    /indigo/i,\n    /makemytrip/i,\n    /bookmyshow/i,\n    /netflix/i,\n    /spotify/i,\n    /jio/i,\n    /airtel/i,\n    /bescom/i,\n    /dmart/i,\n    /starbucks/i,\n    /thirdwave/i,\n    /dominos/i,\n    /cred\\.club/i,\n    /urbancompany/i,\n    /lenskart/i,\n    /apollo/i,\n    /pharmeasy/i,\n    /1mg/i\n  ];\n\n  const MERCHANT_NAME_PATTERNS = [\n    /\\b(PVT\\.?\\s*LTD\\.?|PRIVATE\\s+LIMITED|LIMITED|LTD\\.?|LLP|INC\\.?)\\b/i,\n    /\\b(ENTERPRISES|TRADERS|STORES?|SUPERMARKET|MART|PHARMACY|MEDICALS?|RESTAURANT|CAFE|COFFEE|BAKERY|HOTEL|HOSPITAL|CLINIC|DIAGNOSTICS|SERVICES|SOLUTIONS|TECHNOLOGIES|INFOTECH|RETAIL|MOTORS|PETROLEUM|FUEL|FILLING\\s+STATION|CINEMAS?|THEATRE|COMMUNICATIONS|TELECOM|BROADBAND|ELECTRICITY|WATER\\s+SUPPLY|AIRLINES|TRAVELS)\\b/i,\n    /\\b(SWIGGY|ZOMATO|ZEPTO|BLINKIT|BIGBASKET|AMAZON|FLIPKART|MYNTRA|UBER|OLA|RAPIDO|IRCTC|DMART|RELIANCE|STARBUCKS|DOMINOS|MCDONALDS|KFC|NETFLIX|SPOTIFY|AIRTEL|JIO|BESCOM|BOOKMYSHOW)\\b/i\n  ];\n\n  const MONTH_MAP = {\n    jan: 1,\n    feb: 2,\n    mar: 3,\n    apr: 4,\n    may: 5,\n    jun: 6,\n    jul: 7,\n    aug: 8,\n    sep: 9,\n    sept: 9,\n    oct: 10,\n    nov: 11,\n    dec: 12\n  };\n\n  /* --------------------------------------------------------------------------\n   * Security & Spreadsheet / CSV Sanitization\n   * ------------------------------------------------------------------------*/\n\n  /**\n   * Neutralize spreadsheet/CSV formula injection (=, +, -, @, tab, CR) on untrusted email strings.\n   */\n  function sanitizeSheetText(val) {\n    if (val === null || val === undefined) return '';\n    const s = String(val).replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]/g, '').trim();\n    if (!s) return '';\n    if (/^[=+\\-@\\t\\r]/.test(s)) {\n      return \"'\" + s;\n    }\n    return s;\n  }\n\n  /* --------------------------------------------------------------------------\n   * IST Date Utilities (Deterministic across all host/browser timezones)\n   * ------------------------------------------------------------------------*/\n\n  function pad2(n) {\n    return n < 10 ? '0' + n : String(n);\n  }\n\n  function isValidCalendarDate(year, month, day) {\n    if (year < 2020 || year > 2099 || month < 1 || month > 12 || day < 1 || day > 31) {\n      return false;\n    }\n    const check = new Date(Date.UTC(year, month - 1, day));\n    return (\n      check.getUTCFullYear() === year &&\n      check.getUTCMonth() === month - 1 &&\n      check.getUTCDate() === day\n    );\n  }\n\n  /**\n   * Convert a JS Date, ISO string, or timestamp to YYYY-MM-DD in Asia/Kolkata (IST).\n   */\n  function toISTDateString(input) {\n    if (typeof input === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(input.trim())) {\n      return input.trim();\n    }\n    const d = input instanceof Date ? input : new Date(input);\n    if (isNaN(d.getTime())) {\n      return null;\n    }\n    const ist = new Date(d.getTime() + IST_OFFSET_MS);\n    return (\n      ist.getUTCFullYear() +\n      '-' +\n      pad2(ist.getUTCMonth() + 1) +\n      '-' +\n      pad2(ist.getUTCDate())\n    );\n  }\n\n  /**\n   * Format a Date/timestamp as \"YYYY-MM-DD HH:MM IST\".\n   */\n  function toISTTimestampString(input) {\n    const d = input instanceof Date ? input : new Date(input);\n    if (isNaN(d.getTime())) {\n      return '';\n    }\n    const ist = new Date(d.getTime() + IST_OFFSET_MS);\n    return (\n      ist.getUTCFullYear() +\n      '-' +\n      pad2(ist.getUTCMonth() + 1) +\n      '-' +\n      pad2(ist.getUTCDate()) +\n      ' ' +\n      pad2(ist.getUTCHours()) +\n      ':' +\n      pad2(ist.getUTCMinutes()) +\n      ' IST'\n    );\n  }\n\n  /**\n   * Parse YYYY-MM-DD into a UTC midnight epoch (ms) for pure calendar-day arithmetic.\n   */\n  function parseDateKeyUTC(dateStr) {\n    const m = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(String(dateStr || '').trim());\n    if (!m) return null;\n    const y = Number(m[1]);\n    const mo = Number(m[2]);\n    const d = Number(m[3]);\n    if (!isValidCalendarDate(y, mo, d)) return null;\n    return Date.UTC(y, mo - 1, d);\n  }\n\n  /**\n   * Add N calendar days to a YYYY-MM-DD date string.\n   */\n  function addCalendarDaysIST(dateStr, days) {\n    const ms = parseDateKeyUTC(dateStr);\n    if (ms === null) return null;\n    const next = new Date(ms + days * MS_PER_DAY);\n    return (\n      next.getUTCFullYear() +\n      '-' +\n      pad2(next.getUTCMonth() + 1) +\n      '-' +\n      pad2(next.getUTCDate())\n    );\n  }\n\n  /**\n   * Signed calendar days between two YYYY-MM-DD strings: (end - start).\n   */\n  function calendarDaysBetweenIST(startDateStr, endDateStr) {\n    const s = parseDateKeyUTC(startDateStr);\n    const e = parseDateKeyUTC(endDateStr);\n    if (s === null || e === null) return 0;\n    return Math.round((e - s) / MS_PER_DAY);\n  }\n\n  /**\n   * Parse Indian bank date formats from email body:\n   *  - DD-MMM-YY / DD MMM YYYY / DDMMMYY (e.g., 28-Dec-26, 28 Dec 2026, 17Jan26)\n   *  - DD-MM-YY / DD/MM/YYYY (anchored after \"on \" / \"date\" / \"dated\")\n   *  - YYYY-MM-DD (anchored after \"on \" / \"date\")\n   * Bounds result within [-45, +2] days of emailDateIST when provided so footer/policy dates never leak in.\n   */\n  function parseBodyDateIST(text, emailDateIST) {\n    const candidates = [];\n\n    // 1) DD-MMM-YYYY, DD-MMM-YY, DD MMM YYYY, or compact SBI DDMMMYY (17Jan26)\n    const namedRe = /\\b(\\d{1,2})[\\s\\-\\/]?(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*[\\s\\-\\/]?(\\d{2,4})\\b/gi;\n    let m;\n    while ((m = namedRe.exec(text)) !== null) {\n      const day = Number(m[1]);\n      const mon = MONTH_MAP[m[2].toLowerCase().slice(0, 3)];\n      let year = Number(m[3]);\n      if (year < 100) year += 2000;\n      if (mon && isValidCalendarDate(year, mon, day)) {\n        candidates.push(year + '-' + pad2(mon) + '-' + pad2(day));\n      }\n    }\n\n    // 2) ISO YYYY-MM-DD after \"on\" / \"date\"\n    const isoRe = /(?:\\bon\\b|\\bdate(?:\\s*&\\s*time)?\\b[:\\s-]*|\\bdated?\\b[:\\s-]*)\\s*(\\d{4})[\\-\\/](\\d{1,2})[\\-\\/](\\d{1,2})\\b/gi;\n    while ((m = isoRe.exec(text)) !== null) {\n      const year = Number(m[1]);\n      const mon = Number(m[2]);\n      const day = Number(m[3]);\n      if (isValidCalendarDate(year, mon, day)) {\n        candidates.push(year + '-' + pad2(mon) + '-' + pad2(day));\n      }\n    }\n\n    // 3) DD-MM-YY or DD-MM-YYYY or DD/MM/YY anchored after \"on\" / \"date\" / \"dated\"\n    const numRe = /(?:\\bon\\b|\\bdate(?:\\s*&\\s*time)?\\b[:\\s-]*|\\bdated?\\b[:\\s-]*)\\s*(\\d{1,2})[\\-\\/](\\d{1,2})[\\-\\/](\\d{2,4})\\b/gi;\n    while ((m = numRe.exec(text)) !== null) {\n      const day = Number(m[1]);\n      const mon = Number(m[2]);\n      let year = Number(m[3]);\n      if (year < 100) year += 2000;\n      if (isValidCalendarDate(year, mon, day)) {\n        candidates.push(year + '-' + pad2(mon) + '-' + pad2(day));\n      }\n    }\n\n    if (!candidates.length) return null;\n\n    if (emailDateIST) {\n      for (let i = 0; i < candidates.length; i++) {\n        const diff = calendarDaysBetweenIST(candidates[i], emailDateIST);\n        // Valid txn date is typically same day up to 45 days before alert delivery (never >2d in future)\n        if (diff >= -2 && diff <= 45) {\n          return candidates[i];\n        }\n      }\n      return null;\n    }\n\n    return candidates[0];\n  }\n\n  /* --------------------------------------------------------------------------\n   * Bank Identification & Spoof Protection\n   * ------------------------------------------------------------------------*/\n\n  function extractEmailAddress(fromHeader) {\n    if (!fromHeader) return '';\n    const str = String(fromHeader);\n    // Always honor RFC 5322 angle-bracket address first to defeat display-name spoofing:\n    // e.g. `\"alerts@hdfcbank.net\" <scammer@evil.com>` -> extracts `scammer@evil.com`\n    const angles = str.match(/<([^>\\s]+@[^>\\s]+)>/g);\n    if (angles && angles.length) {\n      const last = angles[angles.length - 1];\n      return last.slice(1, -1).toLowerCase().trim();\n    }\n    const bare = str.match(/([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,})/);\n    return bare ? bare[1].toLowerCase().trim() : '';\n  }\n\n  function domainMatches(host, allowedDomain) {\n    return host === allowedDomain || host.endsWith('.' + allowedDomain);\n  }\n\n  /**\n   * Detect bank strictly by verified sender domain first; optionally fall back to text\n   * only when `allowTextFallback` is true (e.g. interactive paste simulator with no From header).\n   */\n  function detectBank(fromHeader, subject, body, allowTextFallback) {\n    const email = extractEmailAddress(fromHeader);\n    if (email) {\n      const host = email.split('@')[1] || '';\n      for (let i = 0; i < SUPPORTED_BANK_IDS.length; i++) {\n        const bank = BANKS[SUPPORTED_BANK_IDS[i]];\n        for (let j = 0; j < bank.domains.length; j++) {\n          if (domainMatches(host, bank.domains[j])) {\n            return { bankId: bank.id, bankName: bank.name, senderVerified: true, senderEmail: email };\n          }\n        }\n      }\n      // Sender exists but does NOT match known official bank domains\n      return { bankId: 'OTHER', bankName: 'Unknown Sender', senderVerified: false, senderEmail: email };\n    }\n\n    if (allowTextFallback) {\n      const combined = (subject || '') + '\\n' + (body || '');\n      if (/\\bHDFC\\s*Bank\\b/i.test(combined)) {\n        return { bankId: 'HDFC', bankName: BANKS.HDFC.name, senderVerified: false, senderEmail: '' };\n      }\n      if (/\\bICICI\\s*Bank\\b/i.test(combined)) {\n        return { bankId: 'ICICI', bankName: BANKS.ICICI.name, senderVerified: false, senderEmail: '' };\n      }\n      if (/\\b(SBI|State\\s+Bank\\s+of\\s+India)\\b/i.test(combined)) {\n        return { bankId: 'SBI', bankName: BANKS.SBI.name, senderVerified: false, senderEmail: '' };\n      }\n      if (/\\bAxis\\s*Bank\\b/i.test(combined)) {\n        return { bankId: 'AXIS', bankName: BANKS.AXIS.name, senderVerified: false, senderEmail: '' };\n      }\n      if (/\\bKotak\\s*(Mahindra\\s*)?Bank\\b/i.test(combined)) {\n        return { bankId: 'KOTAK', bankName: BANKS.KOTAK.name, senderVerified: false, senderEmail: '' };\n      }\n      if (/\\bIDFC\\s*FIRST\\b/i.test(combined)) {\n        return { bankId: 'IDFC', bankName: BANKS.IDFC.name, senderVerified: false, senderEmail: '' };\n      }\n      if (/\\bFederal\\s*Bank\\b/i.test(combined)) {\n        return { bankId: 'FEDERAL', bankName: BANKS.FEDERAL.name, senderVerified: false, senderEmail: '' };\n      }\n      if (/\\bYES\\s*Bank\\b/i.test(combined)) {\n        return { bankId: 'YES', bankName: BANKS.YES.name, senderVerified: false, senderEmail: '' };\n      }\n    }\n\n    return { bankId: 'OTHER', bankName: BANKS.OTHER.name, senderVerified: false, senderEmail: email };\n  }\n\n  /**\n   * Build Gmail search query covering all selected banks (legacy + official .bank.in domains).\n   * Optionally excludes already-synced threads (`excludeLabel`) to keep Gmail API quota near zero!\n   */\n  function buildGmailSearchQuery(bankIds, lookbackDays, excludeLabel) {\n    const ids = Array.isArray(bankIds) && bankIds.length ? bankIds : SUPPORTED_BANK_IDS;\n    const domains = [];\n    for (let i = 0; i < ids.length; i++) {\n      const b = BANKS[ids[i]];\n      if (b && b.domains) {\n        for (let j = 0; j < b.domains.length; j++) {\n          domains.push('from:' + b.domains[j]);\n        }\n      }\n    }\n    const fromClause = domains.length ? '(' + domains.join(' OR ') + ')' : '';\n    const keywordClause = '(UPI OR VPA OR \"reference number\" OR \"Ref No\" OR UTR OR reversal OR reversed OR \"RBI\" OR \"compensation\")';\n    const windowClause = lookbackDays > 0 ? 'newer_than:' + Math.ceil(lookbackDays) + 'd' : '';\n    const excludeClause = excludeLabel ? '-label:\"' + excludeLabel + '\"' : '';\n    return [fromClause, keywordClause, windowClause, excludeClause].filter(Boolean).join(' ');\n  }\n\n  /* --------------------------------------------------------------------------\n   * Text Cleaning & UPI Email Parser\n   * ------------------------------------------------------------------------*/\n\n  function normalizeText(raw) {\n    if (!raw) return '';\n    return String(raw)\n      .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')\n      .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')\n      .replace(/<br\\s*\\/?>/gi, '\\n')\n      .replace(/<\\/(p|div|tr|li|h\\d)>/gi, '\\n')\n      .replace(/<[^>]+>/g, ' ')\n      .replace(/&nbsp;/gi, ' ')\n      .replace(/&amp;/gi, '&')\n      .replace(/&#8377;|&#x20B9;/gi, '₹')\n      .replace(/\\r\\n/g, '\\n')\n      .replace(/[ \\t]+/g, ' ')\n      .replace(/\\n{3,}/g, '\\n\\n')\n      .trim();\n  }\n\n  function parseAmountNumber(raw) {\n    if (!raw) return null;\n    const cleaned = String(raw).replace(/,/g, '').trim();\n    const num = parseFloat(cleaned);\n    if (!isFinite(num) || num <= 0) return null;\n    return Math.round(num * 100) / 100;\n  }\n\n  function extractVpa(text) {\n    const matches = text.match(/\\b([a-zA-Z0-9][a-zA-Z0-9._-]{1,63}@[a-zA-Z][a-zA-Z0-9.-]{1,32})\\b/g) || [];\n    for (let i = 0; i < matches.length; i++) {\n      const candidate = matches[i].toLowerCase();\n      const parts = candidate.split('@');\n      const user = parts[0];\n      const domain = parts[1];\n      if (!domain) continue;\n      if (NON_VPA_EMAIL_DOMAINS.has(domain)) continue;\n      if (\n        /\\.(com|net|org|in|co\\.in|edu|gov|io)$/i.test(domain) &&\n        !/(paytm|okaxis|okhdfcbank|okicici|oksbi|ybl|ibl|axl|upi|apl|ikwik|pingpay|fbl|jupiteraxis|waaxis|wahdfcbank|waicici|wasbi|sbi|hdfcbank|icici|axisbank|kotak|indus|federal|barodampay|aubank|yesbank|hsbc|slice|cred\\.club)$/i.test(domain)\n      ) {\n        continue;\n      }\n      if (/^(alerts?|support|noreply|no-reply|customercare|grievance|pno|nodal|info|care|donotreply|contact|yestouch|fedmail)$/i.test(user)) {\n        continue;\n      }\n      return candidate;\n    }\n    return '';\n  }\n\n  function extractCounterparty(text, vpa) {\n    // Pattern 1: HDFC exact format — \"to VPA rahul.k@oksbi RAHUL KUMAR on 28-12-26\"\n    if (vpa) {\n      const escapedVpa = vpa.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');\n      const afterVpa = text.match(\n        new RegExp(\n          escapedVpa +\n            '\\\\s+([A-Za-z0-9&.,\\'\\\\-\\\\/ ]{2,60}?)(?=\\\\s+(?:on\\\\s+\\\\d|Your\\\\s+UPI|Ref|UTR|RRN|via\\\\s+UPI|\\\\.|\\\\n|$))',\n          'i'\n        )\n      );\n      if (afterVpa && afterVpa[1]) {\n        const cleaned = afterVpa[1].trim().replace(/\\s+/g, ' ');\n        if (cleaned.length >= 2 && !/^(on|from|to|via|at|for|in|by)$/i.test(cleaned)) {\n          return cleaned;\n        }\n      }\n    }\n\n    // Pattern 2: Axis / ICICI / Kotak \"Transaction Info: UPI/P2M/123456789012/SWIGGY\" or \"Info- UPI/...\"\n    const infoMatch = text.match(\n      /(?:Transaction\\s+)?Info\\s*[:\\-]\\s*UPI\\/(?:(?:P2[AM]|REV|CR|DR)\\/)?(?:\\d{12}\\/)?([A-Za-z0-9 &'_\\-]{2,55}?)(?=\\s*(?:\\.|\\/|\\n|Beneficiary|VPA|Ref(?:erence)?|UTR|RRN|$))/i\n    );\n    if (infoMatch && infoMatch[1]) {\n      const seg = infoMatch[1].split('/')[0].trim();\n      if (seg.length >= 2 && !/^\\d{12}$/.test(seg)) {\n        return seg;\n      }\n    }\n\n    // Pattern 3: SBI \"transfer to SANTHOSH KUMAR M Ref No 301786029918\" or \"trf to NAME\"\n    const sbiTransfer = text.match(\n      /\\b(?:transfer|trf)\\s+to\\s+([A-Za-z0-9 .&'_\\-]{2,55}?)(?=\\s+(?:Ref(?:erence)?|UTR|RRN|on\\s+\\d|via\\s+UPI|\\.|,|\\n|$))/i\n    );\n    if (sbiTransfer && sbiTransfer[1] && !/^VPA\\b/i.test(sbiTransfer[1])) {\n      return sbiTransfer[1].trim();\n    }\n\n    // Pattern 4: Explicit label \"Beneficiary Name: ...\" / \"Merchant: ...\"\n    const namedField = text.match(\n      /(?:Beneficiary(?:\\s+Name)?|Merchant(?:\\s+Name)?|Payee)\\s*[:\\-]\\s*([A-Za-z0-9 .&'-]{2,55})/i\n    );\n    if (namedField && namedField[1]) {\n      return namedField[1].trim();\n    }\n\n    // Pattern 5: \"paid to <Name>\"\n    const paidTo = text.match(\n      /(?:paid|transferred|sent)\\s+to\\s+([A-Za-z0-9 .&'-]{2,45}?)(?=\\s+(?:via|on|Ref|UTR|\\.|,|\\n|$))/i\n    );\n    if (paidTo && paidTo[1] && !/^VPA\\b/i.test(paidTo[1])) {\n      return paidTo[1].trim();\n    }\n\n    // Fallback: humanize VPA prefix\n    if (vpa) {\n      return vpa.split('@')[0].replace(/[._-]+/g, ' ').trim();\n    }\n\n    return 'Unknown';\n  }\n\n  /**\n   * Extract masked account trailing 3–4 digits (ICICI often masks as XX123; HDFC/SBI/Axis use **1234 / XX1234 / X1690).\n   */\n  function extractAccountLast4(text) {\n    const patterns = [\n      /(?:account|a\\/c|acct\\.?|ac)\\s*(?:no\\.?|number|ending(?:\\s+with|\\s+in)?)?\\s*[*xX#\\-]*?(\\d{3,4})\\b/i,\n      /\\*\\*(\\d{3,4})\\b/,\n      /\\bX{1,8}(\\d{3,4})\\b/i\n    ];\n    for (let i = 0; i < patterns.length; i++) {\n      const m = text.match(patterns[i]);\n      if (m && m[1]) return m[1];\n    }\n    return '';\n  }\n\n  function extractUtr(text) {\n    const patterns = [\n      /(?:UPI\\s+(?:transaction\\s+)?reference\\s+(?:number|no\\.?)|transaction\\s+reference\\s+(?:number|no\\.?)|reversal\\s+reference\\s+(?:number|no\\.?)|UPI\\s+Ref(?:erence)?\\s*(?:No\\.?|Number|#)?|Ref(?:erence)?\\s*(?:No\\.?|Number|#)|UTR(?:\\s*(?:No\\.?|Number))?|RRN)\\s*(?:is|:|-)?\\s*(\\d{12})\\b/i,\n      /UPI\\/(?:(?:P2[AM]|REV|CR|DR)\\/)?(\\d{12})\\b/i,\n      /REV[\\-\\/]UPI[\\-\\/](\\d{12})\\b/i,\n      /\\bRef\\s+(\\d{12})\\b/i\n    ];\n    for (let i = 0; i < patterns.length; i++) {\n      const m = text.match(patterns[i]);\n      if (m && m[1]) return m[1];\n    }\n    return '';\n  }\n\n  function classifyCategory(vpa, counterparty, bodyText) {\n    const combined = (vpa || '') + ' ' + (counterparty || '');\n    if (/\\bP2M\\b|merchant\\s+payment|POS\\s+transaction/i.test(bodyText || '')) {\n      return 'P2M';\n    }\n    if (/\\b(P2P|P2A)\\b/i.test(bodyText || '')) {\n      return 'P2P';\n    }\n    for (let i = 0; i < MERCHANT_VPA_PATTERNS.length; i++) {\n      if (MERCHANT_VPA_PATTERNS[i].test(vpa || '')) return 'P2M';\n    }\n    for (let i = 0; i < MERCHANT_NAME_PATTERNS.length; i++) {\n      if (MERCHANT_NAME_PATTERNS[i].test(combined)) return 'P2M';\n    }\n    return 'P2P';\n  }\n\n  /**\n   * Parse a single bank alert email into a structured UPI transaction object.\n   * Returns null if the email is not a recognized UPI / RBI compensation transaction alert.\n   */\n  function parseUpiEmail(input, options) {\n    const opts = options || {};\n    const subThreshold =\n      typeof opts.subSmsThreshold === 'number' ? opts.subSmsThreshold : DEFAULT_SUB_SMS_THRESHOLD_INR;\n    const allowUnverifiedSender = Boolean(opts.allowUnverifiedSender);\n\n    const subject = normalizeText(input.subject || '');\n    const body = normalizeText(input.body || '');\n    const fullText = (subject ? subject + '\\n' : '') + body;\n\n    if (!fullText) return null;\n\n    // Ignore obvious OTP / statement / marketing emails\n    if (\n      /\\b(one[\\s-]time\\s+password|OTP\\s+is|e-?statement\\s+for|monthly\\s+statement|pre-approved\\s+loan|credit\\s+limit\\s+increase)\\b/i.test(\n        fullText\n      ) &&\n      !/\\b(debited|debit\\s+by\\s+transfer|credited|reversed|refunded|failed\\s+UPI)\\b/i.test(fullText)\n    ) {\n      return null;\n    }\n\n    const bankInfo = detectBank(input.from, subject, body, allowUnverifiedSender);\n    if (input.from && !bankInfo.senderVerified && !allowUnverifiedSender) {\n      return null;\n    }\n\n    // Must contain UPI / VPA / RBI TAT compensation signal (or SBI UPI Ref No transfer)\n    const hasUpiSignal =\n      /\\b(UPI|VPA|Unified\\s+Payments)\\b/i.test(fullText) ||\n      Boolean(extractVpa(fullText)) ||\n      (/\\b(transfer\\s+to|trf\\s+to)\\b/i.test(fullText) && /\\bRef\\s*(?:No\\.?)?\\s*\\d{12}\\b/i.test(fullText));\n    const hasRbiCompSignal =\n      /\\b(RBI|TAT|harmonisation|compensation|penalty)\\b/i.test(fullText) &&\n      /\\b(delayed|failed\\s+(?:UPI|transaction)|auto[\\s-]?reversal)\\b/i.test(fullText);\n\n    if (!hasUpiSignal && !hasRbiCompSignal) {\n      return null;\n    }\n\n    // Classify transaction type & extract amount with strict directional anchoring\n    let type = null;\n    let amount = null;\n\n    const CURR = '(?:Rs\\\\.?|INR|₹)\\\\s*([\\\\d,]+(?:\\\\.\\\\d{1,2})?)';\n\n    // 1. RBI suo-motu ₹100/day compensation credit\n    if (hasRbiCompSignal && /\\bcredited\\b/i.test(fullText)) {\n      const m = fullText.match(new RegExp(CURR, 'i'));\n      if (m) {\n        type = 'COMPENSATION_CREDIT';\n        amount = parseAmountNumber(m[1]);\n      }\n    }\n\n    // 2. Reversal / Refund credit (must check before generic CREDIT and DEBIT)\n    if (!type) {\n      const reversalPatterns = [\n        new RegExp(CURR + '\\\\s+(?:has\\\\s+been|is|was)?\\\\s*(?:auto[\\\\s-]?)?(?:reversed|refunded|credited\\\\s+back)', 'i'),\n        new RegExp('(?:auto[\\\\s-]?reversal|reversal|refund)\\\\s+(?:of\\\\s+)?' + CURR, 'i'),\n        new RegExp('(?:REV[\\\\-\\\\/]UPI|UPI[\\\\-\\\\/]REV)[\\\\s\\\\S]{0,140}?' + CURR, 'i'),\n        new RegExp(CURR + '[\\\\s\\\\S]{0,140}?(?:REV[\\\\-\\\\/]UPI|UPI[\\\\-\\\\/]REV)', 'i'),\n        new RegExp('(?:failed\\\\s+UPI|UPI\\\\s+reversal|transaction\\\\s+reversal)[\\\\s\\\\S]{0,160}?' + CURR + '[\\\\s\\\\S]{0,80}?credited', 'i'),\n        new RegExp(CURR + '[\\\\s\\\\S]{0,100}?(?:credited\\\\s+to\\\\s+(?:your\\\\s+)?(?:[A-Za-z]+\\\\s+Bank\\\\s+)?(?:account|a\\\\/c))[\\\\s\\\\S]{0,120}?(?:reversal|refund|failed\\\\s+UPI|unsuccessful)', 'i'),\n        new RegExp('(?:reversal|refund|failed\\\\s+UPI)[\\\\s\\\\S]{0,120}?(?:credited\\\\s+to\\\\s+(?:your\\\\s+)?(?:[A-Za-z]+\\\\s+Bank\\\\s+)?(?:account|a\\\\/c))[\\\\s\\\\S]{0,80}?' + CURR, 'i')\n      ];\n      for (let i = 0; i < reversalPatterns.length; i++) {\n        const m = fullText.match(reversalPatterns[i]);\n        if (m && m[1]) {\n          type = 'REVERSAL';\n          amount = parseAmountNumber(m[1]);\n          break;\n        }\n      }\n    }\n\n    // 3. Explicit failed/declined UPI debit (money debited, NOT yet reversed)\n    if (!type) {\n      const looksFailed =\n        /\\b(UPI\\s+transaction\\s+failed|failed\\s+UPI|transaction\\s+(?:has\\s+)?failed|unsuccessful\\s+UPI|could\\s+not\\s+be\\s+completed|beneficiary\\s+(?:account\\s+)?not\\s+credited)\\b/i.test(\n          fullText\n        ) &&\n        !/\\b(successfully\\s+reversed|has\\s+been\\s+credited\\s+back|amount\\s+has\\s+been\\s+reversed|successfully\\s+credited\\s+to\\s+your\\s+account)\\b/i.test(\n          fullText\n        );\n      if (looksFailed) {\n        const m = fullText.match(new RegExp(CURR, 'i'));\n        if (m && m[1]) {\n          type = 'FAILED';\n          amount = parseAmountNumber(m[1]);\n        }\n      }\n    }\n\n    // 4. Directional DEBIT (anchored to user's account so \"beneficiary credited\" never fools it!)\n    if (!type) {\n      const debitPatterns = [\n        new RegExp(\n          CURR + '\\\\s+(?:has\\\\s+been|is|was)?\\\\s*debited\\\\s+from\\\\s+(?:your\\\\s+)?(?:[A-Za-z ]{0,25})?(?:account|a\\\\/c|ac\\\\b)',\n          'i'\n        ),\n        new RegExp(\n          '(?:your\\\\s+)?(?:[A-Za-z ]{0,25})?(?:account|a\\\\/c|ac\\\\b)\\\\s*(?:no\\\\.?|number|ending(?:\\\\s+with|\\\\s+in)?)?\\\\s*[*xX#\\\\d]{2,}\\\\s*(?:[-–—]\\\\s*)?(?:has\\\\s+been|is|was|has\\\\s+a)?\\\\s*(?:debited|debit\\\\s+by\\\\s+transfer)\\\\s*(?:by|for|with|of)?\\\\s*' +\n            CURR,\n          'i'\n        ),\n        new RegExp('Amount\\\\s+Debited\\\\s*[:\\\\-]\\\\s*' + CURR, 'i'),\n        new RegExp('debited\\\\s+(?:from|by|for|with)\\\\s+(?:your\\\\s+)?(?:account|a\\\\/c)?[^\\\\n]{0,40}?' + CURR, 'i'),\n        new RegExp('(?:Sent|Paid)\\\\s+' + CURR + '\\\\s+(?:from|via|to)', 'i'),\n        new RegExp(CURR + '\\\\s+(?:has\\\\s+been\\\\s+)?(?:sent|paid|deducted)\\\\s+(?:from|via|to)', 'i')\n      ];\n      for (let i = 0; i < debitPatterns.length; i++) {\n        const m = fullText.match(debitPatterns[i]);\n        if (m && m[1]) {\n          type = 'DEBIT';\n          amount = parseAmountNumber(m[1]);\n          break;\n        }\n      }\n    }\n\n    // 5. Directional CREDIT (anchored to user's account)\n    if (!type) {\n      const creditPatterns = [\n        new RegExp(\n          CURR + '\\\\s+(?:has\\\\s+been|is|was)?\\\\s*(?:successfully\\\\s+)?credited\\\\s+to\\\\s+(?:your\\\\s+)?(?:[A-Za-z ]{0,25})?(?:account|a\\\\/c|ac\\\\b)',\n          'i'\n        ),\n        new RegExp(\n          '(?:your\\\\s+)?(?:[A-Za-z ]{0,25})?(?:account|a\\\\/c|ac\\\\b)\\\\s*(?:no\\\\.?|number|ending(?:\\\\s+with|\\\\s+in)?)?\\\\s*[*xX#\\\\d]{2,}\\\\s*(?:[-–—]\\\\s*)?(?:has\\\\s+been|is|was)?\\\\s*(?:successfully\\\\s+)?credited\\\\s+(?:by|for|with)?\\\\s*' +\n            CURR,\n          'i'\n        ),\n        new RegExp('Amount\\\\s+Credited\\\\s*[:\\\\-]\\\\s*' + CURR, 'i'),\n        new RegExp('Received\\\\s+' + CURR + '\\\\s+(?:in|into|from)', 'i')\n      ];\n      for (let i = 0; i < creditPatterns.length; i++) {\n        const m = fullText.match(creditPatterns[i]);\n        if (m && m[1]) {\n          type = 'CREDIT';\n          amount = parseAmountNumber(m[1]);\n          break;\n        }\n      }\n    }\n\n    if (!type || !amount) return null;\n\n    const vpa = extractVpa(fullText);\n    const counterparty = extractCounterparty(fullText, vpa);\n    const accountLast4 = extractAccountLast4(fullText);\n    const utr = extractUtr(fullText);\n    const category = classifyCategory(vpa, counterparty, fullText);\n\n    const emailDateObj = input.date ? new Date(input.date) : new Date();\n    const emailTimestampMs = isNaN(emailDateObj.getTime()) ? Date.now() : emailDateObj.getTime();\n    const emailDateIST = toISTDateString(emailTimestampMs);\n    const bodyDateIST = parseBodyDateIST(fullText, emailDateIST);\n    const txnDateIST = bodyDateIST || emailDateIST;\n\n    return {\n      messageId: input.messageId || '',\n      threadId: input.threadId || '',\n      bankId: bankInfo.bankId,\n      bankName: bankInfo.bankName,\n      senderVerified: bankInfo.senderVerified,\n      senderEmail: bankInfo.senderEmail,\n      type: type, // 'DEBIT' | 'CREDIT' | 'REVERSAL' | 'FAILED' | 'COMPENSATION_CREDIT'\n      amount: amount,\n      isSub500: amount <= subThreshold,\n      accountLast4: accountLast4,\n      vpa: vpa,\n      counterparty: counterparty,\n      category: category, // 'P2P' (T+1) | 'P2M' (T+5)\n      utr: utr,\n      txnDateIST: txnDateIST,\n      emailDateIST: emailDateIST,\n      timestampMs: emailTimestampMs,\n      timestampIST: toISTTimestampString(emailTimestampMs),\n      subject: subject,\n      userFlaggedFailed: Boolean(input.userFlaggedFailed)\n    };\n  }\n\n  /* --------------------------------------------------------------------------\n   * RBI ₹100/Day TAT Calculator & Transaction Reconciliation Engine\n   * ------------------------------------------------------------------------*/\n\n  /**\n   * Compute RBI statutory deadline, delay calendar days, and ₹100/day penalty for a single txn.\n   *\n   * Rules (RBI/DPSS/2026-27/484 & DPSS.CO.PD No.629/02.01.014/2019-20):\n   *  - P2P (Person-to-Person UPI): T + 1 calendar day\n   *  - P2M (Merchant / PoS UPI):   T + 5 calendar days\n   *  - Penalty: ₹100 per calendar day of delay beyond deadline (suo motu credit)\n   */\n  function calculateRbiClaim(params) {\n    const category = params.category === 'P2M' ? 'P2M' : 'P2P';\n    const tatDays = category === 'P2M' ? 5 : 1;\n    const txnDateIST = toISTDateString(params.txnDateIST);\n    const asOfDateIST = toISTDateString(params.asOfDateIST || new Date());\n    const reversalDateIST = params.reversalDateIST ? toISTDateString(params.reversalDateIST) : null;\n    const deadlineIST = addCalendarDaysIST(txnDateIST, tatDays);\n\n    if (!txnDateIST || !deadlineIST) {\n      return null;\n    }\n\n    const compareDateIST = reversalDateIST || asOfDateIST;\n    const delayDays = Math.max(0, calendarDaysBetweenIST(deadlineIST, compareDateIST));\n    const compensationDue = delayDays * RBI_PENALTY_PER_DAY_INR;\n\n    let status;\n    if (reversalDateIST) {\n      if (delayDays === 0) {\n        status = 'REVERSED_ON_TIME';\n      } else if (params.suoMotuPaid) {\n        status = 'COMPENSATION_PAID';\n      } else {\n        status = 'CLAIM_DUE_LATE_REVERSAL';\n      }\n    } else {\n      if (delayDays > 0) {\n        status = 'OVERDUE_UNREVERSED';\n      } else {\n        status = 'WITHIN_TAT_WATCHING';\n      }\n    }\n\n    return {\n      txnDateIST: txnDateIST,\n      category: category,\n      tatDays: tatDays,\n      tatLabel: 'T+' + tatDays + ' calendar ' + (tatDays === 1 ? 'day' : 'days'),\n      deadlineIST: deadlineIST,\n      reversalDateIST: reversalDateIST,\n      asOfDateIST: asOfDateIST,\n      delayDays: delayDays,\n      compensationDue: compensationDue,\n      suoMotuPaid: Boolean(params.suoMotuPaid),\n      status: status\n    };\n  }\n\n  /**\n   * Reconcile a list of parsed UPI transactions:\n   *  1. Promote any plain CREDIT sharing an exact 12-digit UTR + bank + amount with an earlier DEBIT\n   *     into an implicit auto-reversal (real Indian banks often omit the word \"reversal\" in credit alerts!).\n   *  2. Match REVERSAL emails back to original DEBIT / FAILED emails (exact UTR first, then amount+meta)\n   *  3. Detect possible failed-retry pairs (same bank + amount + counterparty/VPA within 5 min, diff UTR)\n   *  4. Match any RBI suo-motu ₹100/day COMPENSATION_CREDIT emails\n   *  5. Produce actionable RBI Claims + sub-₹500 spend rollups\n   */\n  function analyzeTransactions(transactions, options) {\n    const opts = options || {};\n    const asOfDateIST = toISTDateString(opts.asOfDateIST || new Date());\n    const retryWindowMs = (typeof opts.retryWindowMinutes === 'number' ? opts.retryWindowMinutes : 5) * 60 * 1000;\n    const subThreshold =\n      typeof opts.subSmsThreshold === 'number' ? opts.subSmsThreshold : DEFAULT_SUB_SMS_THRESHOLD_INR;\n\n    const txns = (transactions || [])\n      .map(function (t, idx) {\n        return Object.assign(\n          {\n            _idx: idx,\n            possibleRetry: false,\n            retryPairUtr: '',\n            matchedReversalId: '',\n            matchedDebitId: '',\n            rbiStatus: '',\n            inferredReversal: false\n          },\n          t\n        );\n      })\n      .sort(function (a, b) {\n        return (a.timestampMs || 0) - (b.timestampMs || 0);\n      });\n\n    const debitsAndFailed = txns.filter(function (t) {\n      return t.type === 'DEBIT' || t.type === 'FAILED';\n    });\n\n    // Promote plain CREDIT with exact same UTR + bank + amount >= debitDate into an inferred REVERSAL\n    const debitByUtr = new Map();\n    for (let i = 0; i < debitsAndFailed.length; i++) {\n      if (debitsAndFailed[i].utr) {\n        debitByUtr.set(debitsAndFailed[i].bankId + ':' + debitsAndFailed[i].utr, debitsAndFailed[i]);\n      }\n    }\n\n    const reversals = [];\n    for (let i = 0; i < txns.length; i++) {\n      const t = txns[i];\n      if (t.type === 'REVERSAL') {\n        reversals.push(t);\n      } else if (t.type === 'CREDIT' && t.utr) {\n        const orig = debitByUtr.get(t.bankId + ':' + t.utr);\n        if (\n          orig &&\n          Math.abs(orig.amount - t.amount) < 0.005 &&\n          calendarDaysBetweenIST(orig.txnDateIST, t.txnDateIST) >= 0\n        ) {\n          t.inferredReversal = true;\n          reversals.push(t);\n        }\n      }\n    }\n\n    const compCredits = txns.filter(function (t) {\n      return t.type === 'COMPENSATION_CREDIT';\n    });\n\n    // 1. Match REVERSAL emails to original DEBIT / FAILED transactions\n    const matchedDebitSet = new Set();\n    const debitToReversal = new Map();\n\n    for (let i = 0; i < reversals.length; i++) {\n      const rev = reversals[i];\n      let match = null;\n\n      if (rev.utr) {\n        for (let j = 0; j < debitsAndFailed.length; j++) {\n          const d = debitsAndFailed[j];\n          if (!matchedDebitSet.has(d._idx) && d.utr && d.utr === rev.utr) {\n            match = d;\n            break;\n          }\n        }\n      }\n\n      if (!match && !rev.inferredReversal) {\n        let bestScore = -1;\n        for (let j = 0; j < debitsAndFailed.length; j++) {\n          const d = debitsAndFailed[j];\n          if (matchedDebitSet.has(d._idx)) continue;\n          if (d.bankId !== rev.bankId) continue;\n          if (Math.abs(d.amount - rev.amount) > 0.005) continue;\n          if (d.accountLast4 && rev.accountLast4 && d.accountLast4 !== rev.accountLast4) continue;\n          const daysGap = calendarDaysBetweenIST(d.txnDateIST, rev.txnDateIST);\n          if (daysGap < 0 || daysGap > 30) continue;\n\n          let score = 100 - daysGap;\n          if (d.type === 'FAILED' || d.userFlaggedFailed) score += 50;\n          if (d.vpa && rev.vpa && d.vpa === rev.vpa) score += 40;\n          if (score > bestScore) {\n            bestScore = score;\n            match = d;\n          }\n        }\n      }\n\n      if (match) {\n        matchedDebitSet.add(match._idx);\n        debitToReversal.set(match._idx, rev);\n        match.matchedReversalId = rev.messageId || rev.utr || ('rev-' + rev._idx);\n        rev.matchedDebitId = match.messageId || match.utr || ('deb-' + match._idx);\n      }\n    }\n\n    // 2. Detect duplicate-debit failed-retry suspects (same bank, amount, counterparty/VPA within 5m, diff UTR)\n    for (let i = 0; i < debitsAndFailed.length; i++) {\n      const first = debitsAndFailed[i];\n      if (first.type !== 'DEBIT') continue;\n      if (debitToReversal.has(first._idx)) continue;\n\n      for (let j = i + 1; j < debitsAndFailed.length; j++) {\n        const second = debitsAndFailed[j];\n        if (second.type !== 'DEBIT') continue;\n        const dt = (second.timestampMs || 0) - (first.timestampMs || 0);\n        if (dt > retryWindowMs) break;\n        if (dt < 0) continue;\n\n        const sameBank = first.bankId === second.bankId;\n        const sameAmount = Math.abs(first.amount - second.amount) < 0.005;\n        const sameParty =\n          (first.vpa && second.vpa && first.vpa === second.vpa) ||\n          (!first.vpa && !second.vpa && first.counterparty && first.counterparty === second.counterparty);\n        const distinctTxn =\n          (first.utr && second.utr && first.utr !== second.utr) ||\n          (!first.utr && first.messageId !== second.messageId);\n\n        if (sameBank && sameAmount && sameParty && distinctTxn) {\n          first.possibleRetry = true;\n          first.retryPairUtr = second.utr || second.messageId || 'retry';\n          break;\n        }\n      }\n    }\n\n    // 3. Build RBI claims list (all reversed txns + explicit FAILED + userFlaggedFailed)\n    const usedCompIdx = new Set();\n    const claims = [];\n\n    for (let i = 0; i < debitsAndFailed.length; i++) {\n      const d = debitsAndFailed[i];\n      const rev = debitToReversal.get(d._idx) || null;\n      const shouldTrack = Boolean(rev || d.type === 'FAILED' || d.userFlaggedFailed);\n      if (!shouldTrack) continue;\n\n      const baseCalc = calculateRbiClaim({\n        txnDateIST: d.txnDateIST,\n        category: d.category,\n        reversalDateIST: rev ? rev.txnDateIST : null,\n        asOfDateIST: asOfDateIST,\n        suoMotuPaid: false\n      });\n\n      let suoMotuCredit = null;\n      if (baseCalc && baseCalc.compensationDue > 0) {\n        for (let k = 0; k < compCredits.length; k++) {\n          const c = compCredits[k];\n          if (usedCompIdx.has(c._idx)) continue;\n          if (c.bankId !== d.bankId) continue;\n          const afterDeadline = calendarDaysBetweenIST(baseCalc.deadlineIST, c.txnDateIST) >= 0;\n          const sameUtr = Boolean(d.utr && c.utr && d.utr === c.utr);\n          const samePenalty = Math.abs(c.amount - baseCalc.compensationDue) < 0.01;\n          if (afterDeadline && (sameUtr || samePenalty)) {\n            suoMotuCredit = c;\n            usedCompIdx.add(c._idx);\n            break;\n          }\n        }\n      }\n\n      const finalCalc = calculateRbiClaim({\n        txnDateIST: d.txnDateIST,\n        category: d.category,\n        reversalDateIST: rev ? rev.txnDateIST : null,\n        asOfDateIST: asOfDateIST,\n        suoMotuPaid: Boolean(suoMotuCredit)\n      });\n\n      d.rbiStatus = finalCalc.status;\n\n      claims.push({\n        claimKey: (d.utr || d.messageId || ('txn-' + d._idx)) + ':' + d.txnDateIST,\n        messageId: d.messageId,\n        bankId: d.bankId,\n        bankName: d.bankName,\n        accountLast4: d.accountLast4,\n        amount: d.amount,\n        counterparty: d.counterparty,\n        vpa: d.vpa,\n        utr: d.utr,\n        txnDateIST: finalCalc.txnDateIST,\n        category: finalCalc.category,\n        tatDays: finalCalc.tatDays,\n        tatLabel: finalCalc.tatLabel,\n        deadlineIST: finalCalc.deadlineIST,\n        reversalDateIST: finalCalc.reversalDateIST,\n        reversalMessageId: rev ? rev.messageId : '',\n        asOfDateIST: finalCalc.asOfDateIST,\n        delayDays: finalCalc.delayDays,\n        compensationDue: finalCalc.compensationDue,\n        suoMotuPaid: finalCalc.suoMotuPaid,\n        suoMotuAmount: suoMotuCredit ? suoMotuCredit.amount : 0,\n        status: finalCalc.status,\n        source: rev\n          ? rev.inferredReversal\n            ? 'UTR-matched reversal credit'\n            : 'Auto-matched reversal'\n          : d.type === 'FAILED'\n            ? 'Bank failed-UPI alert'\n            : 'User flagged failed'\n      });\n    }\n\n    // 4. Compute concise rollup stats (especially sub-₹500 SMS-blind spend!)\n    let totalDebitsAmount = 0;\n    let totalDebitsCount = 0;\n    let sub500DebitsAmount = 0;\n    let sub500DebitsCount = 0;\n    let todaySub500Amount = 0;\n    let todaySub500Count = 0;\n    let retrySuspectCount = 0;\n\n    for (let i = 0; i < txns.length; i++) {\n      const t = txns[i];\n      if (t.type === 'DEBIT') {\n        totalDebitsCount++;\n        totalDebitsAmount += t.amount;\n        if (t.amount <= subThreshold) {\n          sub500DebitsCount++;\n          sub500DebitsAmount += t.amount;\n          if (t.txnDateIST === asOfDateIST) {\n            todaySub500Count++;\n            todaySub500Amount += t.amount;\n          }\n        }\n        if (t.possibleRetry) retrySuspectCount++;\n      }\n    }\n\n    const actionableClaims = claims.filter(function (c) {\n      return c.status === 'CLAIM_DUE_LATE_REVERSAL' || c.status === 'OVERDUE_UNREVERSED';\n    });\n    const totalCompensationOwed = actionableClaims.reduce(function (sum, c) {\n      return sum + c.compensationDue;\n    }, 0);\n\n    return {\n      asOfDateIST: asOfDateIST,\n      transactions: txns,\n      claims: claims,\n      actionableClaims: actionableClaims,\n      summary: {\n        totalTransactions: txns.length,\n        totalDebitsCount: totalDebitsCount,\n        totalDebitsAmount: Math.round(totalDebitsAmount * 100) / 100,\n        sub500DebitsCount: sub500DebitsCount,\n        sub500DebitsAmount: Math.round(sub500DebitsAmount * 100) / 100,\n        todaySub500Count: todaySub500Count,\n        todaySub500Amount: Math.round(todaySub500Amount * 100) / 100,\n        retrySuspectCount: retrySuspectCount,\n        pendingReversalsCount: claims.filter(function (c) {\n          return c.status === 'OVERDUE_UNREVERSED' || c.status === 'WITHIN_TAT_WATCHING';\n        }).length,\n        actionableClaimsCount: actionableClaims.length,\n        totalCompensationOwed: totalCompensationOwed\n      }\n    };\n  }\n\n  /* --------------------------------------------------------------------------\n   * Formal RBI ₹100/Day Escalation Draft Generator\n   * ------------------------------------------------------------------------*/\n\n  function formatINR(amount) {\n    const num = Number(amount) || 0;\n    const parts = num.toFixed(num % 1 === 0 ? 0 : 2).split('.');\n    let intPart = parts[0];\n    if (intPart.length > 3) {\n      const last3 = intPart.slice(-3);\n      const rest = intPart.slice(0, -3).replace(/\\B(?=(\\d{2})+(?!\\d))/g, ',');\n      intPart = rest + ',' + last3;\n    }\n    return '₹' + intPart + (parts[1] ? '.' + parts[1] : '');\n  }\n\n  function buildRbiClaimDraft(claim, userMeta) {\n    const meta = userMeta || {};\n    const bank = BANKS[claim.bankId] || BANKS.OTHER;\n    const customerName = meta.customerName || '[Your Full Name]';\n    const registeredMobile = meta.registeredMobile || '[Your Registered Mobile Number]';\n    const priorTicketId = meta.priorTicketId || '[Optional: Level-1 Bank Ticket / SR Number]';\n    const isUnreversed = !claim.reversalDateIST;\n\n    const subject =\n      'RBI TAT Compensation Claim (' +\n      formatINR(claim.compensationDue) +\n      ') — ' +\n      (isUnreversed ? 'Unreversed' : 'Delayed') +\n      ' Failed UPI Transaction | UTR ' +\n      (claim.utr || 'Pending');\n\n    const beneficiaryDisplay =\n      claim.counterparty && claim.vpa && claim.counterparty.toLowerCase() !== claim.vpa.toLowerCase()\n        ? claim.counterparty + ' (' + claim.vpa + ')'\n        : claim.counterparty || claim.vpa || 'N/A';\n\n    const lines = [\n      'Dear ' + bank.name + ' Grievance Redressal / Nodal Officer Team,',\n      '',\n      isUnreversed\n        ? 'I am writing regarding a failed UPI transaction from my account that has not yet been auto-reversed within the Reserve Bank of India (RBI) mandated Turn Around Time (TAT).'\n        : 'I am writing regarding a failed UPI transaction from my account whose auto-reversal was delayed beyond the Reserve Bank of India (RBI) mandated Turn Around Time (TAT), without the mandatory suo motu compensation credit.',\n      '',\n      'Transaction & SLA Breach Details:',\n      '- Bank: ' + bank.name,\n      '- Account Ending: ' + (claim.accountLast4 ? 'XX' + claim.accountLast4 : '[Last 4 digits]'),\n      '- Transaction Date (T): ' + claim.txnDateIST + ' (IST)',\n      '- Transaction Amount: ' + formatINR(claim.amount),\n      '- UPI Reference / UTR / RRN: ' + (claim.utr || '[12-digit UTR from UPI app]'),\n      '- Beneficiary / VPA: ' + beneficiaryDisplay,\n      '- Transaction Category: ' + (claim.category === 'P2M' ? 'UPI Merchant / PoS (P2M)' : 'UPI Person-to-Person (P2P)'),\n      '- Applicable RBI TAT Deadline: ' + claim.deadlineIST + ' (' + claim.tatLabel + ')',\n      '- Actual Reversal Date: ' + (claim.reversalDateIST || 'NOT YET REVERSED (as of ' + claim.asOfDateIST + ')'),\n      '- Calendar Days Delayed Past TAT: ' + claim.delayDays + ' ' + (claim.delayDays === 1 ? 'day' : 'days'),\n      '- Statutory RBI Compensation Due (@ ₹100/calendar day): ' + formatINR(claim.compensationDue),\n      '- Prior Complaint / SR Reference (if any): ' + priorTicketId,\n      '',\n      'Regulatory Basis:',\n      'Under the Reserve Bank of India (Digital Payments – Customer Protection) Directions, 2026 (Notification No. RBI/DPSS/2026-27/484 dated December 24, 2026), superseding and consolidating Circular DPSS.CO.PD No.629/02.01.014/2019-20, failed ' +\n        (claim.category === 'P2M' ? 'UPI merchant (P2M)' : 'UPI person-to-person (P2P)') +\n        ' transactions must be auto-reversed within ' +\n        claim.tatLabel +\n        '. Any delay beyond the stipulated TAT attracts mandatory suo motu compensation of ₹100 per calendar day of delay, credited directly to the customer without requiring a manual claim.',\n      '',\n      'Action Requested:',\n      isUnreversed\n        ? '1. Immediately reverse the debited principal amount of ' + formatINR(claim.amount) + ' to my account.'\n        : '1. Confirm receipt of this grievance and verify the delayed reversal date (' + claim.reversalDateIST + ').',\n      '2. Credit the statutory RBI TAT delay compensation of ' +\n        formatINR(claim.compensationDue) +\n        (isUnreversed ? ' (plus ₹100 for each additional calendar day until final reversal)' : '') +\n        ' to my account ending ' +\n        (claim.accountLast4 ? 'XX' + claim.accountLast4 : '[Last 4 digits]') +\n        '.',\n      '3. Share the formal complaint/service request tracking number for this ticket.',\n      '',\n      'Please treat this as a formal grievance. If this matter is not resolved satisfactorily within 30 days, I will escalate it with the UTR and email audit trail to the Reserve Bank – Integrated Ombudsman Scheme via https://cms.rbi.org.in/.',\n      '',\n      'Regards,',\n      customerName,\n      'Registered Mobile: ' + registeredMobile,\n      '',\n      '---',\n      'Note before sending (delete this note): ' + bank.escalationNote\n    ];\n\n    return {\n      to: bank.grievanceEmail,\n      portalUrl: bank.grievancePortal,\n      tollFree: bank.tollFree,\n      subject: subject,\n      body: lines.join('\\n')\n    };\n  }\n\n  /* --------------------------------------------------------------------------\n   * Sample Demo Fixture Generator (for Safe Screen-Recording & Playground)\n   * ------------------------------------------------------------------------*/\n\n  function getDemoEmails(referenceDateIST) {\n    const today = toISTDateString(referenceDateIST || new Date());\n    const d0 = today;\n    const d1 = addCalendarDaysIST(today, -1);\n    const d2 = addCalendarDaysIST(today, -2);\n    const d5 = addCalendarDaysIST(today, -5);\n    const d7 = addCalendarDaysIST(today, -7);\n\n    function toDdMmYy(iso) {\n      const p = iso.split('-');\n      return p[2] + '-' + p[1] + '-' + p[0].slice(2);\n    }\n\n    return [\n      {\n        messageId: 'demo-hdfc-chai-1',\n        from: 'HDFC Bank InstaAlerts <alerts@hdfcbank.net>',\n        subject: 'You have done a UPI txn. Check details!',\n        date: d0 + 'T09:14:00+05:30',\n        body:\n          'Dear Customer,\\n\\nRs.45.00 has been debited from account **4821 to VPA paytmqr28100505@paytm THIRD WAVE COFFEE on ' +\n          toDdMmYy(d0) +\n          '. Your UPI transaction reference number is 636210045001. Please call on 18002586161 to report if this transaction was not authorized by you.\\n\\nWarm Regards,\\nHDFC Bank'\n      },\n      {\n        messageId: 'demo-hdfc-zepto-2',\n        from: 'HDFC Bank InstaAlerts <alerts@hdfcbank.bank.in>',\n        subject: 'Account update for your HDFC Bank A/c',\n        date: d0 + 'T11:42:00+05:30',\n        body:\n          'Dear Customer,\\n\\nRs.289.00 is debited from your account ending 4821 towards VPA zepto.rzp@icici ZEPTO MARKETPLACE PVT LTD on ' +\n          toDdMmYy(d0) +\n          '. Your UPI transaction reference number is 636210045002.\\n\\nWarm Regards,\\nHDFC Bank'\n      },\n      {\n        messageId: 'demo-hdfc-retry-3a',\n        from: 'HDFC Bank InstaAlerts <alerts@hdfcbank.net>',\n        subject: 'You have done a UPI txn. Check details!',\n        date: d0 + 'T14:20:00+05:30',\n        body:\n          'Dear Customer,\\n\\nRs.350.00 has been debited from account **4821 to VPA rahul.sharma@oksbi RAHUL SHARMA on ' +\n          toDdMmYy(d0) +\n          '. Your UPI transaction reference number is 636210045003.\\n\\nWarm Regards,\\nHDFC Bank'\n      },\n      {\n        messageId: 'demo-hdfc-retry-3b',\n        from: 'HDFC Bank InstaAlerts <alerts@hdfcbank.net>',\n        subject: 'You have done a UPI txn. Check details!',\n        date: d0 + 'T14:22:00+05:30',\n        body:\n          'Dear Customer,\\n\\nRs.350.00 has been debited from account **4821 to VPA rahul.sharma@oksbi RAHUL SHARMA on ' +\n          toDdMmYy(d0) +\n          '. Your UPI transaction reference number is 636210045004.\\n\\nWarm Regards,\\nHDFC Bank'\n      },\n      {\n        messageId: 'demo-icici-auto-4',\n        from: 'ICICI Bank Alerts <alerts@icici.bank.in>',\n        subject: 'ICICI Bank Account Alert — UPI Debit',\n        date: d0 + 'T18:05:00+05:30',\n        body:\n          'Dear Customer, Your ICICI Bank Account XX9012 is debited for INR 199.00 on ' +\n          toDdMmYy(d0) +\n          ' via UPI. Info: UPI/P2M/636210045005/SPOTIFY INDIA. Beneficiary VPA spotify@okicici. Reference No: 636210045005.'\n      },\n      {\n        messageId: 'demo-hdfc-late-debit-5',\n        from: 'HDFC Bank InstaAlerts <alerts@hdfcbank.net>',\n        subject: 'You have done a UPI txn. Check details!',\n        date: d5 + 'T20:10:00+05:30',\n        body:\n          'Dear Customer,\\n\\nRs.480.00 has been debited from account **4821 to VPA ananya.m@okaxis ANANYA MEHTA on ' +\n          toDdMmYy(d5) +\n          '. Your UPI transaction reference number is 635710099111.\\n\\nWarm Regards,\\nHDFC Bank'\n      },\n      {\n        messageId: 'demo-hdfc-late-rev-5',\n        from: 'HDFC Bank InstaAlerts <alerts@hdfcbank.bank.in>',\n        subject: 'Update on your UPI transaction — Reversal processed',\n        date: d1 + 'T10:30:00+05:30',\n        body:\n          'Dear Customer,\\n\\nThe debited amount of Rs.480.00 for your failed UPI transaction has been reversed and credited to your account **4821 on ' +\n          toDdMmYy(d1) +\n          '. Reversal reference number: 635710099111. VPA: ananya.m@okaxis.\\n\\nWarm Regards,\\nHDFC Bank'\n      },\n      {\n        messageId: 'demo-hdfc-pending-p2m-6',\n        from: 'HDFC Bank InstaAlerts <alerts@hdfcbank.net>',\n        subject: 'Failed UPI Transaction Alert — Reversal Under Process',\n        date: d7 + 'T19:45:00+05:30',\n        body:\n          'Dear Customer,\\n\\nYour UPI transaction failed for Rs.1,250.00 debited from account **4821 to VPA swiggy@axisbank SWIGGY LIMITED on ' +\n          toDdMmYy(d7) +\n          '. Beneficiary account not credited. Your UPI transaction reference number is 635510088222. Reversal is under process.\\n\\nWarm Regards,\\nHDFC Bank'\n      },\n      {\n        messageId: 'demo-hdfc-ontime-debit-7',\n        from: 'HDFC Bank InstaAlerts <alerts@hdfcbank.net>',\n        subject: 'You have done a UPI txn. Check details!',\n        date: d2 + 'T13:15:00+05:30',\n        body:\n          'Dear Customer,\\n\\nRs.150.00 has been debited from account **4821 to VPA vikram.rao@ybl VIKRAM RAO on ' +\n          toDdMmYy(d2) +\n          '. Your UPI transaction reference number is 636010077333.\\n\\nWarm Regards,\\nHDFC Bank'\n      },\n      {\n        messageId: 'demo-hdfc-ontime-rev-7',\n        from: 'HDFC Bank InstaAlerts <alerts@hdfcbank.net>',\n        subject: 'UPI Reversal Credited',\n        date: d1 + 'T08:00:00+05:30',\n        body:\n          'Dear Customer,\\n\\nAuto-reversal of Rs.150.00 credited to your HDFC Bank account **4821 on ' +\n          toDdMmYy(d1) +\n          ' for failed UPI Ref 636010077333.\\n\\nWarm Regards,\\nHDFC Bank'\n      }\n    ];\n  }\n\n  return {\n    VERSION: VERSION,\n    BANKS: BANKS,\n    SUPPORTED_BANK_IDS: SUPPORTED_BANK_IDS,\n    RBI_PENALTY_PER_DAY_INR: RBI_PENALTY_PER_DAY_INR,\n    DEFAULT_SUB_SMS_THRESHOLD_INR: DEFAULT_SUB_SMS_THRESHOLD_INR,\n    sanitizeSheetText: sanitizeSheetText,\n    toISTDateString: toISTDateString,\n    toISTTimestampString: toISTTimestampString,\n    addCalendarDaysIST: addCalendarDaysIST,\n    calendarDaysBetweenIST: calendarDaysBetweenIST,\n    extractEmailAddress: extractEmailAddress,\n    detectBank: detectBank,\n    buildGmailSearchQuery: buildGmailSearchQuery,\n    parseUpiEmail: parseUpiEmail,\n    calculateRbiClaim: calculateRbiClaim,\n    analyzeTransactions: analyzeTransactions,\n    buildRbiClaimDraft: buildRbiClaimDraft,\n    formatINR: formatINR,\n    getDemoEmails: getDemoEmails\n  };\n})();\n";
+window.UpiWatchDemoFixtures = UpiWatchDemoFixtures;
+window.UPI_WATCH_CODE_GS_TEMPLATE = "// ============================================================================\n// UPI WATCH — Single-File Google Apps Script (dist/Code.gs)\n// Built by @flick__23 · MIT License · Runs 100% inside YOUR Google account\n// Zero backend servers · Zero third-party access to your Gmail\n//\n// Quick Install (2 minutes on desktop browser):\n//  1. Open https://sheets.new -> Extensions -> Apps Script\n//  2. Delete default code, paste this ENTIRE file, press Ctrl+S (Cmd+S on Mac)\n//  3. Pick \"setup\" in the top toolbar dropdown -> click Run -> Authorize\n//  4. Done! Syncs every 5 min, logs every <=₹500 UPI, & drafts RBI ₹100/day claims.\n// ============================================================================\n\n/**\n * ============================================================================\n * UPI WATCH — Production Gmail & Google Sheets Automation (Google Apps Script V8)\n * ============================================================================\n * Solves two problems in one self-hosted script inside YOUR Google account:\n *  1. Sub-₹500 UPI Alert Replacement: HDFC (Jan 1, 2027) & ICICI (Jan 7, 2027)\n *     stop SMS alerts for UPI <= ₹500, while bank email alerts remain mandatory.\n *     Parses verified bank emails (including .bank.in), logs every rupee into\n *     Google Sheets, labels Gmail (`UPI-Watch/Sub-500` for native Gmail mobile\n *     notifications), sends optional phone push (ntfy/Telegram), and emails a\n *     rolling 9 PM IST daily digest.\n *  2. RBI ₹100/Day Failed-UPI Reversal Tracker (RBI/DPSS/2026-27/484, Dec 24, 2026):\n *     Reconciles reversals (including UTR-matched credits and split/partial\n *     reversals), coalesces duplicate DEBIT + FAILED alerts, tracks T+1 (P2P)\n *     and T+5 (P2M) calendar-day SLAs in IST, detects suo-motu underpayments,\n *     and creates/updates ready-to-review Gmail Drafts (NEVER auto-sends!).\n *\n * Production Hardening:\n *  - Timestamp-cursor polling (`after:<epoch - 600>`) + message-ID dedup so\n *    grouped Gmail bank threads NEVER lose new UPI alerts\n *  - Chunked Sheets writes + `SpreadsheetApp.flush()` before cursor advance\n *  - Resumable 90-day backfill (`BACKFILL_STATE`) with 4-minute runtime budget\n *  - `Unparsed` quarantine tab so verified bank alerts that fail parsing stay visible\n *  - Idle-tick reconcile skip + single-RPC label lookup (stays well under 90m/day quota)\n *  - Unified LockService guard, UTF-8 byte-bounded PropertiesService (< 7.5 KB),\n *    plain-text IST date storage, DKIM/DMARC rejection, and CSV formula sanitization\n * ============================================================================\n */\n\n/* global GmailApp, SpreadsheetApp, PropertiesService, ScriptApp, LockService, UrlFetchApp, Session, Logger, UpiWatchCore */\n\nvar CONFIG = {\n  // Banks to monitor (covers legacy domains AND official RBI .bank.in domains)\n  BANKS: ['HDFC', 'ICICI', 'SBI', 'AXIS', 'KOTAK', 'IDFC', 'FEDERAL', 'YES'],\n\n  // Amount threshold (₹) where bank SMS alerts stop (HDFC & ICICI = ₹500)\n  SUB_SMS_THRESHOLD_INR: 500,\n\n  // Days of past bank emails to scan on initial setup (catches retroactive late reversals)\n  INITIAL_LOOKBACK_DAYS: 90,\n\n  // Safety lookback (days) if cursor is missing\n  INCREMENTAL_LOOKBACK_DAYS: 14,\n\n  // Background poll frequency in minutes (valid GAS values: 1, 5, 10, 15, 30)\n  POLL_INTERVAL_MINUTES: 5,\n\n  // Daily sub-₹500 spend + RBI claims summary email hour in IST (0–23, or -1 to disable)\n  DAILY_DIGEST_HOUR_IST: 21,\n\n  // Auto-create ready-to-review Gmail Drafts for overdue/late failed UPI claims (NEVER auto-sends)\n  AUTO_CREATE_RBI_GMAIL_DRAFTS: true,\n\n  // Minutes window to flag identical amount + VPA debits as a \"Possible Failed Retry\"\n  RETRY_SUSPECT_WINDOW_MINUTES: 5,\n\n  // OPTIONAL: Instant phone push via free https://ntfy.sh app (use a long random topic!)\n  NTFY_TOPIC: '',\n  NTFY_SERVER: 'https://ntfy.sh',\n  NTFY_AUTH_TOKEN: '',\n  PUSH_ONLY_SUB_500: true,\n\n  // OPTIONAL: Instant Telegram push alerts (leave blank to disable)\n  TELEGRAM_BOT_TOKEN: '',\n  TELEGRAM_CHAT_ID: '',\n\n  // OPTIONAL: Pre-fill your name & phone inside generated RBI claim Gmail Drafts\n  CUSTOMER_NAME: '',\n  REGISTERED_MOBILE: ''\n};\n\nvar RUNTIME_LIMITS = {\n  PAGE_SIZE: 100,\n  MAX_PAGES_PER_RUN: 5,\n  FLUSH_BATCH_SIZE: 25,\n  MAX_RUNTIME_MS: 240000, // 4-minute soft budget (GAS hard limit is 6 minutes)\n  CURSOR_OVERLAP_SEC: 600, // 10-minute overlap for Gmail indexing jitter\n  MAX_PROP_BYTES: 7500 // well under Google Apps Script's 9,216-byte property cap\n};\n\nvar LABELS = {\n  ROOT: 'UPI-Watch',\n  SUB_500: 'UPI-Watch/Sub-500',\n  RBI_CLAIM_DUE: 'UPI-Watch/RBI-Claim-Due',\n  UNPARSED: 'UPI-Watch/Unparsed',\n  FLAG_FAILED: 'UPI-Watch/Flag-Failed'\n};\n\nvar PROP_KEYS = {\n  SPREADSHEET_ID: 'UPI_WATCH_SPREADSHEET_ID',\n  OWNER_EMAIL: 'UPI_WATCH_OWNER_EMAIL',\n  DRAFTED_CLAIMS: 'UPI_WATCH_DRAFTED_CLAIMS_JSON',\n  PUSHED_MSG_IDS: 'UPI_WATCH_PUSHED_MSG_IDS_JSON',\n  LAST_SYNC_EPOCH_SEC: 'UPI_WATCH_LAST_SYNC_EPOCH_SEC',\n  LAST_DAILY_SWEEP_DATE: 'UPI_WATCH_LAST_DAILY_SWEEP_DATE',\n  LAST_RECONCILE_DATE: 'UPI_WATCH_LAST_RECONCILE_DATE',\n  LAST_DIGEST_EPOCH_MS: 'UPI_WATCH_LAST_DIGEST_EPOCH_MS',\n  BACKFILL_STATE: 'UPI_WATCH_BACKFILL_STATE_JSON',\n  DIRTY_RECONCILE: 'UPI_WATCH_DIRTY_RECONCILE',\n  INITIALIZED: 'UPI_WATCH_INITIALIZED',\n  LAST_SYNC_STATUS: 'UPI_WATCH_LAST_SYNC_STATUS'\n};\n\nvar SHEETS = {\n  DASHBOARD: 'Dashboard',\n  TRANSACTIONS: 'Transactions',\n  CLAIMS: 'RBI Claims',\n  UNPARSED: 'Unparsed'\n};\n\nvar TXN_HEADERS = [\n  'Timestamp (IST)',\n  'Date (IST)',\n  'Bank',\n  'Type',\n  'Amount (₹)',\n  'Sub-SMS?',\n  'Account',\n  'Counterparty',\n  'UPI ID (VPA)',\n  'Category',\n  'UTR / Ref',\n  'Alert / Flag',\n  'Mark Failed',\n  'Email Link',\n  'Message ID'\n];\n\nvar CLAIM_HEADERS = [\n  'Claim Key',\n  'Txn Date (IST)',\n  'Bank',\n  'Amount (₹)',\n  'Counterparty',\n  'UPI ID (VPA)',\n  'UTR / Ref',\n  'Category',\n  'RBI TAT',\n  'Deadline (IST)',\n  'Reversal Date',\n  'Delay (Days)',\n  'RBI Penalty (₹)',\n  'Suo-Motu Paid?',\n  'Status',\n  'Draft Created?',\n  'Source'\n];\n\nvar UNPARSED_HEADERS = [\n  'Date (IST)',\n  'Bank',\n  'Subject',\n  'Email Link',\n  'Message ID'\n];\n\nvar LOCK_DEPTH_ = 0;\n\n/* ============================================================================\n * ONE-CLICK SETUP (First function so Apps Script defaults the Run dropdown to `setup`)\n * ==========================================================================*/\n\n/**\n * Run this ONCE after pasting Code.gs into Apps Script.\n * Creates Gmail labels, sets up the Google Sheet, initializes a resumable 90-day\n * backfill, and installs the background sync + daily digest triggers.\n */\nfunction setup() {\n  return withUserLock_(function () {\n    ensureGmailLabels_();\n    var ss = getOrCreateSpreadsheet_();\n    ensureSheetStructure_(ss);\n    installTriggers_();\n\n    var props = PropertiesService.getUserProperties();\n    var ownerEmail = getOwnerEmail_(props);\n    if (ownerEmail) {\n      props.setProperty(PROP_KEYS.OWNER_EMAIL, ownerEmail);\n    }\n\n    var nowEpochSec = Math.floor(Date.now() / 1000);\n    var isFirstRun = !props.getProperty(PROP_KEYS.INITIALIZED);\n\n    if (isFirstRun) {\n      var lookbackDays = Math.max(1, Number(CONFIG.INITIAL_LOOKBACK_DAYS) || 90);\n      var backfillState = {\n        active: true,\n        beforeEpochSec: nowEpochSec + 60,\n        targetEpochSec: nowEpochSec - lookbackDays * 86400\n      };\n      props.setProperty(PROP_KEYS.BACKFILL_STATE, JSON.stringify(backfillState));\n      props.setProperty(PROP_KEYS.LAST_SYNC_EPOCH_SEC, String(nowEpochSec));\n    }\n\n    var summary = syncUpiAlertsInternal_(true); // suppress push alerts during setup/backfill\n    props.setProperty(PROP_KEYS.INITIALIZED, new Date().toISOString());\n\n    var bfAfter = safeJsonParse_(props.getProperty(PROP_KEYS.BACKFILL_STATE), null);\n    var stillBackfilling = Boolean(bfAfter && bfAfter.active);\n\n    var msg =\n      'UPI Watch v' + UpiWatchCore.VERSION + ' is live!\\n\\n' +\n      'Google Sheet: ' + ss.getUrl() + '\\n' +\n      'Scanned: ' + summary.newCount + ' new UPI emails (' + summary.totalTransactions + ' total tracked)\\n' +\n      'Sub-₹' + CONFIG.SUB_SMS_THRESHOLD_INR + ' debits tracked: ' + summary.sub500DebitsCount +\n      ' (' + UpiWatchCore.formatINR(summary.sub500DebitsAmount) + ')\\n' +\n      'Actionable RBI ₹100/day claims: ' + summary.actionableClaimsCount +\n      ' (' + UpiWatchCore.formatINR(summary.totalCompensationOwed) + ' owed)\\n' +\n      (summary.unparsedCount > 0\n        ? 'Unparsed verified bank emails quarantined: ' + summary.unparsedCount + ' (see Unparsed tab)\\n'\n        : '') +\n      (stillBackfilling\n        ? '\\nNote: Your ' + CONFIG.INITIAL_LOOKBACK_DAYS + '-day backfill paused safely within Apps Script limits and will resume automatically on the next ' + CONFIG.POLL_INTERVAL_MINUTES + '-min sync (push alerts stay muted until backfill finishes).\\n'\n        : '') +\n      '\\nBackground triggers installed: Sync every ' + CONFIG.POLL_INTERVAL_MINUTES + ' min' +\n      (CONFIG.DAILY_DIGEST_HOUR_IST >= 0 ? ' + Daily Digest at ' + CONFIG.DAILY_DIGEST_HOUR_IST + ':00 IST.' : '.') +\n      '\\nTip: Refresh your Google Sheet tab to see the \"UPI Watch\" menu.';\n\n    Logger.log(msg);\n\n    var shownDialog = false;\n    if (SpreadsheetApp.getActiveSpreadsheet()) {\n      try {\n        SpreadsheetApp.getUi().alert('UPI Watch Setup Complete', msg, SpreadsheetApp.getUi().ButtonSet.OK);\n        shownDialog = true;\n      } catch (e) {\n        // Apps Script editor toolbar run cannot call getUi().alert() — fall back to email confirmation\n      }\n    }\n    if (!shownDialog && ownerEmail) {\n      try {\n        GmailApp.sendEmail(ownerEmail, 'UPI Watch is ready — Your Ledger & RBI Tracker link', msg);\n      } catch (mailErr) {\n        Logger.log('Setup confirmation email skipped: ' + mailErr);\n      }\n    }\n    return summary;\n  });\n}\n\nfunction onOpen() {\n  try {\n    SpreadsheetApp.getUi()\n      .createMenu('UPI Watch')\n      .addItem('Sync Gmail Now', 'syncUpiAlerts')\n      .addItem('Recalculate RBI Claims & Draft Emails', 'reconcileAndDraftClaims')\n      .addItem('Send Daily Digest Email Now', 'sendDailyDigest')\n      .addSeparator()\n      .addItem('Run Diagnostics / Health Check', 'runDiagnostics')\n      .addItem('Send Test Push Notification', 'sendTestPush')\n      .addItem('Run First-Time Setup & Install Triggers', 'setup')\n      .addSeparator()\n      .addItem('Pause / Remove Background Triggers', 'uninstallTriggers')\n      .addToUi();\n  } catch (err) {\n    Logger.log('onOpen skipped (standalone context): ' + err);\n  }\n}\n\nfunction onEdit(e) {\n  try {\n    if (!e || !e.range) return;\n    var sheet = e.range.getSheet();\n    if (!sheet || sheet.getName() !== SHEETS.TRANSACTIONS) return;\n    var col = e.range.getColumn();\n    if (e.range.getRow() >= 2 && (col === 10 || col === 13)) {\n      try {\n        PropertiesService.getUserProperties().setProperty(PROP_KEYS.DIRTY_RECONCILE, '1');\n      } catch (propErr) {\n        // Simple trigger may lack property scope in rare cases; daily reconcile still catches it\n      }\n      e.source.toast(\n        'Saved! Click \"UPI Watch → Recalculate RBI Claims & Draft Emails\" now, or wait for the next auto-sync.',\n        'UPI Watch',\n        5\n      );\n    }\n  } catch (err) {\n    // Best-effort UI toast only\n  }\n}\n\nfunction runDiagnostics() {\n  var triggers = ScriptApp.getProjectTriggers().map(function (t) {\n    return t.getHandlerFunction();\n  });\n  var props = PropertiesService.getUserProperties();\n  var ss = getOrCreateSpreadsheet_();\n  var lastEpoch = Number(props.getProperty(PROP_KEYS.LAST_SYNC_EPOCH_SEC)) || 0;\n  var bf = safeJsonParse_(props.getProperty(PROP_KEYS.BACKFILL_STATE), null);\n  var query = UpiWatchCore.buildGmailSearchQuery(\n    CONFIG.BANKS,\n    CONFIG.INCREMENTAL_LOOKBACK_DAYS,\n    lastEpoch > 0 ? { afterEpochSec: Math.max(0, lastEpoch - RUNTIME_LIMITS.CURSOR_OVERLAP_SEC) } : undefined\n  );\n  var unparsedSheet = ss.getSheetByName(SHEETS.UNPARSED);\n  var unparsedRows = unparsedSheet && unparsedSheet.getLastRow() > 1 ? unparsedSheet.getLastRow() - 1 : 0;\n\n  var report = [\n    'UPI Watch v' + UpiWatchCore.VERSION + ' Diagnostics',\n    '----------------------------------------',\n    'Spreadsheet: ' + ss.getUrl(),\n    'Active Triggers: ' + (triggers.length ? triggers.join(', ') : 'NONE — run Setup!'),\n    'Banks Monitored: ' + CONFIG.BANKS.join(', '),\n    'Sub-SMS Threshold: ₹' + CONFIG.SUB_SMS_THRESHOLD_INR,\n    'Push Channel: ' + (CONFIG.NTFY_TOPIC ? 'ntfy.sh (configured)' : (CONFIG.TELEGRAM_BOT_TOKEN && CONFIG.TELEGRAM_CHAT_ID ? 'Telegram (configured)' : 'Disabled (Gmail Label / Email Digest + Sheet)')),\n    'Backfill Status: ' + (bf && bf.active ? 'In progress (auto-resuming)' : 'Complete'),\n    'Unparsed Bank Alerts: ' + unparsedRows,\n    'Last Sync Status: ' + (props.getProperty(PROP_KEYS.LAST_SYNC_STATUS) || 'Not run yet'),\n    'Next Incremental Gmail Query:\\n' + query\n  ].join('\\n');\n\n  Logger.log(report);\n  try {\n    SpreadsheetApp.getUi().alert('UPI Watch Diagnostics', report, SpreadsheetApp.getUi().ButtonSet.OK);\n  } catch (e) {\n    // Non-UI context\n  }\n  return report;\n}\n\nfunction sendTestPush() {\n  if (!CONFIG.NTFY_TOPIC && !(CONFIG.TELEGRAM_BOT_TOKEN && CONFIG.TELEGRAM_CHAT_ID)) {\n    var noCfg = 'No external push channel configured. Use Gmail mobile label notifications on \"UPI-Watch/Sub-500\", or set NTFY_TOPIC / TELEGRAM_BOT_TOKEN in CONFIG.';\n    Logger.log(noCfg);\n    try {\n      SpreadsheetApp.getUi().alert('UPI Watch Push Test', noCfg, SpreadsheetApp.getUi().ButtonSet.OK);\n    } catch (e) {}\n    return false;\n  }\n  var ok = sendPushMessage_(\n    'UPI Watch Test Alert (₹' + CONFIG.SUB_SMS_THRESHOLD_INR + ')',\n    'Push alerts are working! Sub-₹' + CONFIG.SUB_SMS_THRESHOLD_INR + ' UPI debits & RBI ₹100/day claims will land here.'\n  );\n  var feedback = ok\n    ? 'Test push sent successfully (HTTP 2xx).'\n    : 'Test push failed — check Apps Script Execution Log for the HTTP status code and verify your topic/token.';\n  Logger.log(feedback);\n  try {\n    SpreadsheetApp.getUi().alert('UPI Watch Push Test', feedback, SpreadsheetApp.getUi().ButtonSet.OK);\n  } catch (e) {}\n  return ok;\n}\n\nfunction uninstallTriggers() {\n  var triggers = ScriptApp.getProjectTriggers();\n  for (var i = 0; i < triggers.length; i++) {\n    var fn = triggers[i].getHandlerFunction();\n    if (fn === 'syncUpiAlerts' || fn === 'sendDailyDigest') {\n      ScriptApp.deleteTrigger(triggers[i]);\n    }\n  }\n  Logger.log('Removed UPI Watch background triggers.');\n}\n\nfunction installTriggers_() {\n  uninstallTriggers();\n\n  var mins = Number(CONFIG.POLL_INTERVAL_MINUTES) || 5;\n  if ([1, 5, 10, 15, 30].indexOf(mins) === -1) mins = 5;\n\n  ScriptApp.newTrigger('syncUpiAlerts')\n    .timeBased()\n    .everyMinutes(mins)\n    .create();\n\n  var digestHour = Number(CONFIG.DAILY_DIGEST_HOUR_IST);\n  if (\n    isFinite(digestHour) &&\n    Math.floor(digestHour) === digestHour &&\n    digestHour >= 0 &&\n    digestHour <= 23\n  ) {\n    ScriptApp.newTrigger('sendDailyDigest')\n      .timeBased()\n      .inTimezone('Asia/Kolkata')\n      .atHour(digestHour)\n      .everyDays(1)\n      .create();\n  }\n}\n\n/* ============================================================================\n * MAIN TIMESTAMP-CURSOR SYNC & RECONCILIATION LOOP\n * ==========================================================================*/\n\nfunction syncUpiAlerts() {\n  return withUserLock_(function () {\n    return syncUpiAlertsInternal_(false);\n  });\n}\n\nfunction syncUpiAlertsInternal_(suppressPush) {\n  var startedMs = Date.now();\n  var props = PropertiesService.getUserProperties();\n  var labels = ensureGmailLabels_();\n  var ss = getOrCreateSpreadsheet_();\n  ensureSheetStructure_(ss);\n\n  var txnSheet = ss.getSheetByName(SHEETS.TRANSACTIONS);\n  var unparsedSheet = ss.getSheetByName(SHEETS.UNPARSED);\n  var existingMap = readExistingTransactionsMap_(txnSheet);\n  var existingUnparsedMap = readExistingUnparsedMap_(unparsedSheet);\n  var ownerEmail = getOwnerEmail_(props);\n  var todayIST = UpiWatchCore.toISTDateString(new Date());\n  var nowEpochSec = Math.floor(Date.now() / 1000);\n\n  var bfState = safeJsonParse_(props.getProperty(PROP_KEYS.BACKFILL_STATE), null);\n  var isBackfilling = Boolean(bfState && bfState.active);\n  var effectiveSuppressPush = Boolean(suppressPush || isBackfilling);\n\n  var lastSyncEpochSec = Number(props.getProperty(PROP_KEYS.LAST_SYNC_EPOCH_SEC)) || 0;\n  var lastDailySweepDate = props.getProperty(PROP_KEYS.LAST_DAILY_SWEEP_DATE) || '';\n  var needDailySafetySweep = lastDailySweepDate !== todayIST && !isBackfilling;\n\n  // Build search plan:\n  //  - Incremental cursor query (`after:<lastSync - 600>`, or 48h once/day safety sweep)\n  //  - If 90-day backfill is active, backward slice (`after:<target> before:<before>`)\n  //  - Single-message `UPI-Watch/Flag-Failed` threads\n  var searchPlans = [];\n  if (isBackfilling) {\n    searchPlans.push({\n      mode: 'backfill',\n      query: UpiWatchCore.buildGmailSearchQuery(CONFIG.BANKS, 0, {\n        afterEpochSec: bfState.targetEpochSec,\n        beforeEpochSec: bfState.beforeEpochSec\n      })\n    });\n  } else if (lastSyncEpochSec > 0) {\n    var cursorAfter = needDailySafetySweep\n      ? Math.max(0, nowEpochSec - 48 * 3600)\n      : Math.max(0, lastSyncEpochSec - RUNTIME_LIMITS.CURSOR_OVERLAP_SEC);\n    searchPlans.push({\n      mode: 'incremental',\n      query: UpiWatchCore.buildGmailSearchQuery(CONFIG.BANKS, 0, { afterEpochSec: cursorAfter })\n    });\n  } else {\n    searchPlans.push({\n      mode: 'incremental',\n      query: UpiWatchCore.buildGmailSearchQuery(CONFIG.BANKS, CONFIG.INCREMENTAL_LOOKBACK_DAYS)\n    });\n  }\n\n  var pausedAtBudget = false;\n  var totalNewCount = 0;\n  var totalUnparsedCount = 0;\n  var flagUpdated = false;\n  var newlyParsed = [];\n  var messageIdToThread = {};\n  var seenThreadIds = {};\n  var oldestBackfillEpochSec = isBackfilling ? bfState.beforeEpochSec : 0;\n  var backfillCompletedAllPages = isBackfilling;\n\n  var pendingRows = [];\n  var pendingUnparsedRows = [];\n\n  function flushPending_() {\n    if (pendingRows.length > 0) {\n      var startRow = txnSheet.getLastRow() + 1;\n      txnSheet.getRange(startRow, 1, pendingRows.length, TXN_HEADERS.length).setValues(pendingRows);\n      formatTransactionRows_(txnSheet, startRow, pendingRows.length);\n      totalNewCount += pendingRows.length;\n      pendingRows = [];\n    }\n    if (pendingUnparsedRows.length > 0 && unparsedSheet) {\n      var uStart = unparsedSheet.getLastRow() + 1;\n      unparsedSheet.getRange(uStart, 1, pendingUnparsedRows.length, UNPARSED_HEADERS.length).setValues(pendingUnparsedRows);\n      totalUnparsedCount += pendingUnparsedRows.length;\n      pendingUnparsedRows = [];\n    }\n    if (typeof SpreadsheetApp.flush === 'function') {\n      SpreadsheetApp.flush();\n    }\n  }\n\n  function processThreadBatch_(batch, mode) {\n    if (!batch || !batch.length) return;\n    var messagesPerThread =\n      typeof GmailApp.getMessagesForThreads === 'function'\n        ? GmailApp.getMessagesForThreads(batch)\n        : batch.map(function (t) {\n            return t.getMessages();\n          });\n\n    var sub500Threads = [];\n    var rootThreads = [];\n    var unparsedThreads = [];\n\n    for (var i = 0; i < batch.length; i++) {\n      if (Date.now() - startedMs > RUNTIME_LIMITS.MAX_RUNTIME_MS) {\n        pausedAtBudget = true;\n        if (mode === 'backfill') backfillCompletedAllPages = false;\n        break;\n      }\n\n      var thread = batch[i];\n      var tid = thread.getId();\n      if (seenThreadIds[tid]) continue;\n      seenThreadIds[tid] = true;\n\n      var messages = messagesPerThread[i] || [];\n      var threadLabels = thread.getLabels().map(function (l) {\n        return l.getName();\n      });\n      var hasFlagLabel = threadLabels.indexOf(LABELS.FLAG_FAILED) !== -1;\n      // B2 guard: NEVER apply a thread-level Flag-Failed label to multi-message grouped bank threads!\n      var safeThreadFlagFailed = hasFlagLabel && messages.length === 1;\n      if (hasFlagLabel && messages.length > 1) {\n        Logger.log(\n          'Skipped thread-level Flag-Failed on multi-message thread ' +\n            tid +\n            ' (' + messages.length + ' messages). Use per-row \"Mark Failed\" checkbox in Transactions instead.'\n        );\n      }\n\n      var threadHadParsed = false;\n      var threadHadSub500 = false;\n      var threadHadUnparsed = false;\n\n      // Walk messages newest-first so incremental polling sees fresh arrivals immediately\n      for (var j = messages.length - 1; j >= 0; j--) {\n        var msg = messages[j];\n        var msgId = msg.getId();\n        var msgDateObj = msg.getDate();\n        var msgEpochSec = msgDateObj ? Math.floor(msgDateObj.getTime() / 1000) : nowEpochSec;\n        if (mode === 'backfill' && msgEpochSec > 0 && msgEpochSec < oldestBackfillEpochSec) {\n          oldestBackfillEpochSec = msgEpochSec;\n        }\n\n        messageIdToThread[msgId] = thread;\n\n        if (existingMap[msgId]) {\n          if (safeThreadFlagFailed && !existingMap[msgId].userFlaggedFailed && existingMap[msgId].rowIndex >= 2) {\n            txnSheet.getRange(existingMap[msgId].rowIndex, 13).setValue(true);\n            existingMap[msgId].userFlaggedFailed = true;\n            flagUpdated = true;\n          }\n          continue;\n        }\n\n        // B14 guard: Reject emails that explicitly failed DMARC/DKIM authentication\n        if (!passesEmailAuthHeader_(msg)) {\n          Logger.log('Skipped message ' + msgId + ' due to failed DMARC/DKIM Authentication-Results header.');\n          continue;\n        }\n\n        var fromStr = msg.getFrom();\n        var subjStr = msg.getSubject();\n        var bodyStr = msg.getPlainBody() || msg.getBody();\n\n        var parsed = UpiWatchCore.parseUpiEmail(\n          {\n            messageId: msgId,\n            threadId: tid,\n            from: fromStr,\n            subject: subjStr,\n            body: bodyStr,\n            date: msgDateObj,\n            userFlaggedFailed: safeThreadFlagFailed\n          },\n          {\n            subSmsThreshold: CONFIG.SUB_SMS_THRESHOLD_INR,\n            allowUnverifiedSender: false\n          }\n        );\n\n        if (!parsed) {\n          // TRIZ #1 / B1: Quarantine unparsed verified bank alerts mentioning a rupee amount or 12-digit ref\n          if (!existingUnparsedMap[msgId] && shouldQuarantineUnparsed_(fromStr, subjStr, bodyStr)) {\n            var bankCheck = UpiWatchCore.detectBank(fromStr, subjStr, bodyStr, false);\n            var uLink = buildGmailMessageUrl_(ownerEmail, msgId);\n            pendingUnparsedRows.push([\n              \"'\" + (UpiWatchCore.toISTDateString(msgDateObj) || todayIST),\n              UpiWatchCore.sanitizeSheetText(bankCheck.bankId),\n              UpiWatchCore.sanitizeSheetText(subjStr || '(No Subject)'),\n              '=HYPERLINK(\"' + uLink + '\", \"Open\")',\n              msgId\n            ]);\n            existingUnparsedMap[msgId] = true;\n            threadHadUnparsed = true;\n          }\n          continue;\n        }\n\n        threadHadParsed = true;\n        if ((parsed.type === 'DEBIT' || parsed.type === 'FAILED') && parsed.isSub500) {\n          threadHadSub500 = true;\n        }\n\n        var gmailLink = buildGmailMessageUrl_(ownerEmail, msgId);\n        pendingRows.push([\n          \"'\" + parsed.timestampIST,\n          \"'\" + parsed.txnDateIST,\n          UpiWatchCore.sanitizeSheetText(parsed.bankId),\n          parsed.type,\n          parsed.amount,\n          parsed.isSub500 ? 'YES' : 'NO',\n          parsed.accountLast4 ? 'XX' + parsed.accountLast4 : '',\n          UpiWatchCore.sanitizeSheetText(parsed.counterparty),\n          UpiWatchCore.sanitizeSheetText(parsed.vpa),\n          parsed.category,\n          parsed.utr ? \"'\" + parsed.utr : '',\n          '',\n          Boolean(parsed.userFlaggedFailed),\n          '=HYPERLINK(\"' + gmailLink + '\", \"Open\")',\n          msgId\n        ]);\n        existingMap[msgId] = { rowIndex: -1, userFlaggedFailed: Boolean(parsed.userFlaggedFailed) };\n        newlyParsed.push(parsed);\n\n        if (pendingRows.length >= RUNTIME_LIMITS.FLUSH_BATCH_SIZE) {\n          flushPending_();\n        }\n      }\n\n      if (threadHadParsed) rootThreads.push(thread);\n      if (threadHadSub500) sub500Threads.push(thread);\n      if (threadHadUnparsed) unparsedThreads.push(thread);\n    }\n\n    // Flush rows to Sheets BEFORE applying labels or advancing cursors (B3)\n    flushPending_();\n\n    applyLabelToThreads_(labels.ROOT, rootThreads);\n    applyLabelToThreads_(labels.SUB_500, sub500Threads);\n    applyLabelToThreads_(labels.UNPARSED, unparsedThreads);\n  }\n\n  // Execute primary search plan (incremental or backfill)\n  for (var p = 0; p < searchPlans.length; p++) {\n    var plan = searchPlans[p];\n    for (var page = 0; page < RUNTIME_LIMITS.MAX_PAGES_PER_RUN; page++) {\n      if (Date.now() - startedMs > RUNTIME_LIMITS.MAX_RUNTIME_MS) {\n        pausedAtBudget = true;\n        if (plan.mode === 'backfill') backfillCompletedAllPages = false;\n        break;\n      }\n      var batch = GmailApp.search(plan.query, page * RUNTIME_LIMITS.PAGE_SIZE, RUNTIME_LIMITS.PAGE_SIZE);\n      if (!batch || !batch.length) break;\n      processThreadBatch_(batch, plan.mode);\n      if (pausedAtBudget) break;\n      if (batch.length < RUNTIME_LIMITS.PAGE_SIZE) break;\n      // Hit MAX_PAGES_PER_RUN with a full page -> more backfill pages remain\n      if (plan.mode === 'backfill' && page === RUNTIME_LIMITS.MAX_PAGES_PER_RUN - 1) {\n        backfillCompletedAllPages = false;\n        pausedAtBudget = true;\n      }\n    }\n  }\n\n  // Also check single-message user-flagged threads (`label:\"UPI-Watch/Flag-Failed\"`)\n  if (!pausedAtBudget && Date.now() - startedMs < RUNTIME_LIMITS.MAX_RUNTIME_MS) {\n    var flaggedBatch = GmailApp.search('label:\"' + LABELS.FLAG_FAILED + '\"', 0, 50);\n    if (flaggedBatch && flaggedBatch.length) {\n      processThreadBatch_(flaggedBatch, 'flagged');\n    }\n  }\n\n  // Persist cursor state ONLY AFTER confirmed flush (B3, B4)\n  if (isBackfilling) {\n    if (backfillCompletedAllPages && !pausedAtBudget) {\n      props.setProperty(PROP_KEYS.BACKFILL_STATE, JSON.stringify({ active: false, completedAt: new Date().toISOString() }));\n    } else if (oldestBackfillEpochSec > bfState.targetEpochSec && oldestBackfillEpochSec < bfState.beforeEpochSec) {\n      bfState.beforeEpochSec = oldestBackfillEpochSec;\n      props.setProperty(PROP_KEYS.BACKFILL_STATE, JSON.stringify(bfState));\n    }\n  } else if (!pausedAtBudget) {\n    props.setProperty(PROP_KEYS.LAST_SYNC_EPOCH_SEC, String(nowEpochSec));\n    if (needDailySafetySweep) {\n      props.setProperty(PROP_KEYS.LAST_DAILY_SWEEP_DATE, todayIST);\n    }\n  }\n\n  // Skip full-sheet reconcile on idle 5-min ticks when nothing changed today (M2 quota protection)\n  var isDirty = props.getProperty(PROP_KEYS.DIRTY_RECONCILE) === '1';\n  var lastReconcileDate = props.getProperty(PROP_KEYS.LAST_RECONCILE_DATE) || '';\n  var shouldReconcile =\n    totalNewCount > 0 ||\n    flagUpdated ||\n    isDirty ||\n    lastReconcileDate !== todayIST ||\n    suppressPush;\n\n  var analysis;\n  if (shouldReconcile) {\n    analysis = reconcileAndDraftClaimsInternal_(ss, labels, messageIdToThread, effectiveSuppressPush, startedMs);\n    props.setProperty(PROP_KEYS.DIRTY_RECONCILE, '0');\n    props.setProperty(PROP_KEYS.LAST_RECONCILE_DATE, todayIST);\n  } else {\n    var existingRowCount = Math.max(0, txnSheet.getLastRow() - 1);\n    updateDashboardMeta_(ss);\n    analysis = {\n      summary: {\n        totalTransactions: existingRowCount,\n        sub500DebitsCount: 0,\n        sub500DebitsAmount: 0,\n        actionableClaimsCount: 0,\n        totalCompensationOwed: 0\n      },\n      claims: []\n    };\n  }\n\n  // Optional push alerts (strictly bounded by runtime budget & muted during backfill)\n  if (!effectiveSuppressPush && newlyParsed.length > 0 && Date.now() - startedMs < RUNTIME_LIMITS.MAX_RUNTIME_MS + 45000) {\n    dispatchPushAlerts_(newlyParsed, startedMs);\n  }\n\n  var statusLine =\n    UpiWatchCore.toISTTimestampString(new Date()) +\n    ' · +' + totalNewCount + ' new' +\n    (totalUnparsedCount > 0 ? ' · +' + totalUnparsedCount + ' unparsed' : '') +\n    ' · ' + analysis.summary.totalTransactions + ' total' +\n    (pausedAtBudget ? ' (paused at budget, resumes next tick)' : shouldReconcile ? ' (OK)' : ' (idle)');\n  props.setProperty(PROP_KEYS.LAST_SYNC_STATUS, statusLine);\n\n  return Object.assign(\n    { newCount: totalNewCount, unparsedCount: totalUnparsedCount, pausedAtBudget: pausedAtBudget },\n    analysis.summary\n  );\n}\n\n/**\n * Re-reads Transactions tab (respecting any manual `Mark Failed` checkbox ticks or `P2P`/`P2M` edits),\n * recomputes RBI ₹100/day deadlines & penalties, updates `RBI Claims` tab, and creates/updates Gmail Drafts.\n */\nfunction reconcileAndDraftClaims() {\n  return withUserLock_(function () {\n    var labels = ensureGmailLabels_();\n    var ss = getOrCreateSpreadsheet_();\n    ensureSheetStructure_(ss);\n    var props = PropertiesService.getUserProperties();\n    var res = reconcileAndDraftClaimsInternal_(ss, labels, {}, false, Date.now());\n    props.setProperty(PROP_KEYS.DIRTY_RECONCILE, '0');\n    props.setProperty(PROP_KEYS.LAST_RECONCILE_DATE, UpiWatchCore.toISTDateString(new Date()));\n    return res;\n  });\n}\n\nfunction reconcileAndDraftClaimsInternal_(ss, labels, messageIdToThread, suppressPush, startedMs) {\n  var txnSheet = ss.getSheetByName(SHEETS.TRANSACTIONS);\n  var claimSheet = ss.getSheetByName(SHEETS.CLAIMS);\n  var lastRow = txnSheet.getLastRow();\n\n  if (lastRow < 2) {\n    // M11: Always clear stale RBI Claims rows when Transactions is empty\n    if (claimSheet && claimSheet.getLastRow() > 1) {\n      claimSheet.getRange(2, 1, claimSheet.getLastRow() - 1, CLAIM_HEADERS.length).clearContent();\n    }\n    updateDashboardMeta_(ss);\n    return {\n      summary: {\n        totalTransactions: 0,\n        sub500DebitsCount: 0,\n        sub500DebitsAmount: 0,\n        actionableClaimsCount: 0,\n        totalCompensationOwed: 0\n      },\n      claims: [],\n      transactions: [],\n      actionableClaims: []\n    };\n  }\n\n  var range = txnSheet.getRange(2, 1, lastRow - 1, TXN_HEADERS.length);\n  var values = range.getValues();\n  // Read plain-text display strings for cols 1–2 so Sheets locale Date coercion can never shift IST dates (B6)\n  var displayDateCols =\n    typeof range.getDisplayValues === 'function'\n      ? txnSheet.getRange(2, 1, lastRow - 1, 2).getDisplayValues()\n      : null;\n\n  var txns = [];\n  for (var i = 0; i < values.length; i++) {\n    var row = values[i];\n    if (!row[1] && !row[4]) continue;\n\n    var rawTs = displayDateCols ? displayDateCols[i][0] : row[0];\n    var rawDate = displayDateCols ? displayDateCols[i][1] : row[1];\n    var tsStr = UpiWatchCore.unsanitizeSheetText(rawTs);\n    var dateStr = UpiWatchCore.toISTDateString(rawDate) || UpiWatchCore.toISTDateString(row[1]);\n\n    var isoGuess = tsStr.replace(' IST', '').replace(' ', 'T') + '+05:30';\n    var tsMs = Date.parse(isoGuess);\n    if (isNaN(tsMs)) {\n      tsMs = dateStr ? Date.parse(dateStr + 'T12:00:00+05:30') : Date.now();\n    }\n\n    var cleanBankId = UpiWatchCore.unsanitizeSheetText(row[2]) || 'OTHER';\n    txns.push({\n      _sheetRow: i + 2,\n      timestampIST: tsStr,\n      timestampMs: tsMs,\n      txnDateIST: dateStr,\n      bankId: cleanBankId,\n      bankName: (UpiWatchCore.BANKS[cleanBankId] || UpiWatchCore.BANKS.OTHER).name,\n      type: String(row[3] || 'DEBIT'),\n      amount: Number(row[4]) || 0,\n      isSub500: Number(row[4]) <= CONFIG.SUB_SMS_THRESHOLD_INR,\n      accountLast4: String(row[6] || '').replace(/^XX/i, ''),\n      counterparty: UpiWatchCore.unsanitizeSheetText(row[7]),\n      vpa: UpiWatchCore.unsanitizeSheetText(row[8]),\n      category: String(row[9] || 'P2P') === 'P2M' ? 'P2M' : 'P2P',\n      utr: UpiWatchCore.unsanitizeSheetText(row[10]),\n      userFlaggedFailed: row[12] === true || String(row[12]).toUpperCase() === 'TRUE',\n      messageId: String(row[14] || '')\n    });\n  }\n\n  var analysis = UpiWatchCore.analyzeTransactions(txns, {\n    asOfDateIST: UpiWatchCore.toISTDateString(new Date()),\n    retryWindowMinutes: CONFIG.RETRY_SUSPECT_WINDOW_MINUTES,\n    subSmsThreshold: CONFIG.SUB_SMS_THRESHOLD_INR\n  });\n\n  // Update the \"Alert / Flag\" column (col 12) in Transactions tab\n  var flagUpdates = [];\n  for (var r = 0; r < values.length; r++) {\n    flagUpdates.push(['']);\n  }\n\n  for (var j = 0; j < analysis.transactions.length; j++) {\n    var t = analysis.transactions[j];\n    var flagText = '';\n    if (t.rbiStatus === 'CLAIM_DUE_LATE_REVERSAL') {\n      flagText = 'RBI CLAIM DUE (LATE REVERSAL)';\n    } else if (t.rbiStatus === 'OVERDUE_UNREVERSED') {\n      flagText = 'RBI OVERDUE (₹100/DAY ACCRUING)';\n    } else if (t.rbiStatus === 'PARTIAL_COMPENSATION_SHORTFALL') {\n      flagText = 'RBI PENALTY SHORTFALL DUE';\n    } else if (t.rbiStatus === 'WITHIN_TAT_WATCHING') {\n      flagText = 'FAILED — WATCHING RBI TAT';\n    } else if (t.rbiStatus === 'REVERSED_ON_TIME') {\n      flagText = 'Reversed within TAT';\n    } else if (t.rbiStatus === 'COMPENSATION_PAID') {\n      flagText = 'RBI Penalty Paid';\n    } else if (t.inferredReversal) {\n      flagText = 'Auto-matched as UTR reversal';\n    } else if (t.ambiguousReversalMatch) {\n      flagText = 'Ambiguous reversal (verify manually)';\n    } else if (t.possibleRetry && !t.userFlaggedFailed) {\n      flagText = 'Possible Failed Retry (check!)';\n    }\n    if (t._sheetRow && t._sheetRow - 2 >= 0 && t._sheetRow - 2 < flagUpdates.length) {\n      flagUpdates[t._sheetRow - 2] = [flagText];\n    }\n  }\n  txnSheet.getRange(2, 12, flagUpdates.length, 1).setValues(flagUpdates);\n\n  // Sync RBI Claims tab + create/update Gmail Drafts idempotently\n  var props = PropertiesService.getUserProperties();\n  var draftedMap = safeJsonParse_(props.getProperty(PROP_KEYS.DRAFTED_CLAIMS), {});\n  var existingSheetDrafts = readExistingDraftedClaimsFromSheet_(claimSheet);\n  var claimRows = [];\n  var rbiDueThreads = [];\n\n  for (var c = 0; c < analysis.claims.length; c++) {\n    var claim = analysis.claims[c];\n    var isActionable =\n      claim.status === 'CLAIM_DUE_LATE_REVERSAL' ||\n      claim.status === 'OVERDUE_UNREVERSED' ||\n      claim.status === 'PARTIAL_COMPENSATION_SHORTFALL';\n\n    var existingEntry = draftedMap[claim.claimKey];\n    var alreadyDrafted = Boolean(existingEntry || existingSheetDrafts[claim.claimKey]);\n    var needsDraftUpdate = Boolean(\n      existingEntry &&\n        typeof existingEntry === 'object' &&\n        (existingEntry.due !== claim.compensationDue || existingEntry.status !== claim.status)\n    );\n\n    if (\n      isActionable &&\n      CONFIG.AUTO_CREATE_RBI_GMAIL_DRAFTS &&\n      (!startedMs || Date.now() - startedMs < RUNTIME_LIMITS.MAX_RUNTIME_MS + 45000)\n    ) {\n      if (!alreadyDrafted || needsDraftUpdate) {\n        var draftSpec = UpiWatchCore.buildRbiClaimDraft(claim, {\n          customerName: CONFIG.CUSTOMER_NAME,\n          registeredMobile: CONFIG.REGISTERED_MOBILE\n        });\n\n        var draftId = '';\n        if (needsDraftUpdate && existingEntry && existingEntry.id && typeof GmailApp.getDraft === 'function') {\n          try {\n            var oldDraft = GmailApp.getDraft(existingEntry.id);\n            if (oldDraft) {\n              oldDraft.update(draftSpec.to || '', draftSpec.subject, draftSpec.body);\n              draftId = oldDraft.getId();\n            }\n          } catch (updErr) {\n            draftId = '';\n          }\n        }\n\n        if (!draftId) {\n          var created = GmailApp.createDraft(draftSpec.to || '', draftSpec.subject, draftSpec.body);\n          draftId = created && typeof created.getId === 'function' ? created.getId() : '';\n        }\n\n        draftedMap[claim.claimKey] = {\n          id: draftId,\n          due: claim.compensationDue,\n          status: claim.status,\n          ts: Math.floor(Date.now() / 1000)\n        };\n        alreadyDrafted = true;\n\n        if (claim.messageId && messageIdToThread[claim.messageId]) {\n          rbiDueThreads.push(messageIdToThread[claim.messageId]);\n        }\n        if (!suppressPush) {\n          sendPushMessage_(\n            'RBI Claim Ready: ' + UpiWatchCore.formatINR(claim.compensationDue),\n            claim.bankName +\n              ' delayed failed UPI (' + UpiWatchCore.formatINR(claim.amount) +\n              ', UTR ' + (claim.utr || 'N/A') + ') by ' + claim.delayDays + 'd past ' + claim.tatLabel +\n              '. Gmail Draft ready for review.'\n          );\n        }\n      }\n    }\n\n    claimRows.push([\n      UpiWatchCore.sanitizeSheetText(claim.claimKey),\n      \"'\" + claim.txnDateIST,\n      UpiWatchCore.sanitizeSheetText(claim.bankId),\n      claim.amount,\n      UpiWatchCore.sanitizeSheetText(claim.counterparty),\n      UpiWatchCore.sanitizeSheetText(claim.vpa),\n      claim.utr ? \"'\" + claim.utr : '',\n      claim.category,\n      claim.tatLabel,\n      \"'\" + claim.deadlineIST,\n      claim.reversalDateIST ? \"'\" + claim.reversalDateIST : 'PENDING',\n      claim.delayDays,\n      claim.compensationDue,\n      claim.suoMotuPaid ? 'YES' : claim.suoMotuAmount > 0 ? 'PARTIAL (' + UpiWatchCore.formatINR(claim.suoMotuAmount) + ')' : 'NO',\n      claim.status,\n      alreadyDrafted ? 'Draft in Gmail' : '—',\n      UpiWatchCore.sanitizeSheetText(claim.source)\n    ]);\n  }\n\n  applyLabelToThreads_(labels.RBI_CLAIM_DUE, rbiDueThreads);\n  props.setProperty(PROP_KEYS.DRAFTED_CLAIMS, JSON.stringify(pruneMapByBytes_(draftedMap, RUNTIME_LIMITS.MAX_PROP_BYTES)));\n\n  // M8: Atomic overwrite of RBI Claims rows — write new rows first, then clear only trailing leftovers\n  var prevLastRow = claimSheet.getLastRow();\n  if (claimRows.length > 0) {\n    claimSheet.getRange(2, 1, claimRows.length, CLAIM_HEADERS.length).setValues(claimRows);\n    claimSheet.getRange(2, 4, claimRows.length, 1).setNumberFormat('₹#,##0.00');\n    claimSheet.getRange(2, 13, claimRows.length, 1).setNumberFormat('₹#,##0');\n  }\n  var newLastRow = claimRows.length + 1;\n  if (prevLastRow > newLastRow) {\n    claimSheet.getRange(newLastRow + 1, 1, prevLastRow - newLastRow, CLAIM_HEADERS.length).clearContent();\n  }\n\n  updateDashboardMeta_(ss);\n  return analysis;\n}\n\n/* ============================================================================\n * DAILY ROLLING SUMMARY EMAIL & OPTIONAL PUSH ALERTS (ntfy.sh / Telegram)\n * ==========================================================================*/\n\nfunction sendDailyDigest() {\n  return withUserLock_(function () {\n    var props = PropertiesService.getUserProperties();\n    var labels = ensureGmailLabels_();\n    var ss = getOrCreateSpreadsheet_();\n    ensureSheetStructure_(ss);\n    var analysis = reconcileAndDraftClaimsInternal_(ss, labels, {}, true, Date.now());\n    var todayIST = UpiWatchCore.toISTDateString(new Date());\n    var nowMs = Date.now();\n    // M7: Rolling watermark ensures 9 PM–midnight transactions are never permanently missed\n    var lastDigestMs = Number(props.getProperty(PROP_KEYS.LAST_DIGEST_EPOCH_MS)) || (nowMs - 24 * 3600 * 1000);\n\n    var recentSub500 = analysis.transactions.filter(function (t) {\n      return (\n        t.type === 'DEBIT' &&\n        !t.coalescedInto &&\n        t.isSub500 &&\n        (t.timestampMs > lastDigestMs || t.txnDateIST === todayIST)\n      );\n    });\n    var recentFailedWatching = analysis.transactions.filter(function (t) {\n      return (\n        (t.type === 'FAILED' || t.userFlaggedFailed) &&\n        !t.coalescedInto &&\n        t.rbiStatus === 'WITHIN_TAT_WATCHING' &&\n        (t.timestampMs > lastDigestMs || t.txnDateIST === todayIST)\n      );\n    });\n    var retrySuspects = analysis.transactions.filter(function (t) {\n      return t.possibleRetry && !t.userFlaggedFailed && (t.timestampMs > lastDigestMs || t.txnDateIST === todayIST);\n    });\n    var actionable = analysis.actionableClaims || [];\n\n    if (\n      recentSub500.length === 0 &&\n      recentFailedWatching.length === 0 &&\n      retrySuspects.length === 0 &&\n      actionable.length === 0\n    ) {\n      props.setProperty(PROP_KEYS.LAST_DIGEST_EPOCH_MS, String(nowMs));\n      Logger.log('Daily digest skipped: ₹0 sub-threshold debits, 0 failed alerts, and 0 RBI claims due.');\n      return;\n    }\n\n    var me = getOwnerEmail_(props);\n    if (!me) {\n      Logger.log('Daily digest aborted: owner email unavailable.');\n      return;\n    }\n\n    var draftedMap = safeJsonParse_(props.getProperty(PROP_KEYS.DRAFTED_CLAIMS), {});\n    var recentTotal = recentSub500.reduce(function (s, t) {\n      return s + t.amount;\n    }, 0);\n\n    var subject =\n      'UPI Watch (' + todayIST + '): ' +\n      recentSub500.length + ' sub-₹' + CONFIG.SUB_SMS_THRESHOLD_INR + ' txns (' +\n      UpiWatchCore.formatINR(recentTotal) + ')' +\n      (actionable.length > 0\n        ? ' · ' + UpiWatchCore.formatINR(analysis.summary.totalCompensationOwed) + ' RBI claim due'\n        : recentFailedWatching.length > 0\n          ? ' · ' + recentFailedWatching.length + ' failed UPI watching'\n          : '');\n\n    var rowsHtml = recentSub500\n      .map(function (t) {\n        return (\n          '<tr>' +\n          '<td style=\"padding:6px 10px;border-bottom:1px solid #e6e0d4;\">' + escapeHtml_(t.timestampIST.slice(5, 16)) + '</td>' +\n          '<td style=\"padding:6px 10px;border-bottom:1px solid #e6e0d4;\">' + escapeHtml_(t.bankId) + '</td>' +\n          '<td style=\"padding:6px 10px;border-bottom:1px solid #e6e0d4;\">' + escapeHtml_(t.counterparty) + '</td>' +\n          '<td style=\"padding:6px 10px;border-bottom:1px solid #e6e0d4;font-weight:700;text-align:right;\">' + escapeHtml_(UpiWatchCore.formatINR(t.amount)) + '</td>' +\n          '</tr>'\n        );\n      })\n      .join('');\n\n    var failedHtml = recentFailedWatching.length\n      ? '<p style=\"background:#fef2f2;border-left:3px solid #991b1b;padding:10px 12px;\"><strong>Failed UPI Alerts Watching RBI Deadline (' +\n        recentFailedWatching.length +\n        '):</strong> ' +\n        recentFailedWatching\n          .map(function (f) {\n            return escapeHtml_(f.bankId + ' ' + UpiWatchCore.formatINR(f.amount) + ' (' + f.counterparty + ')');\n          })\n          .join(', ') +\n        '. Tracking automatic reversal deadline.</p>'\n      : '';\n\n    var claimsHtml = actionable\n      .map(function (c) {\n        var hasDraft = Boolean(draftedMap[c.claimKey]);\n        return (\n          '<li style=\"margin-bottom:6px;\"><strong>' + escapeHtml_(c.bankName) + '</strong> — ' +\n          escapeHtml_(UpiWatchCore.formatINR(c.amount)) + ' (' + escapeHtml_(c.counterparty) + ', UTR ' +\n          escapeHtml_(c.utr || 'N/A') + ') delayed <strong>' + c.delayDays + ' days</strong> past ' +\n          escapeHtml_(c.tatLabel) + ' &rarr; <strong style=\"color:#b42318;\">' +\n          escapeHtml_(UpiWatchCore.formatINR(c.compensationDue)) + ' owed</strong>' +\n          (hasDraft ? ' (Draft ready in Gmail Drafts)' : '') +\n          '</li>'\n        );\n      })\n      .join('');\n\n    var retryHtml = retrySuspects.length\n      ? '<p style=\"background:#fff7ed;border-left:3px solid #d97706;padding:10px 12px;\"><strong>Possible Failed-Retry Detected (' +\n        retrySuspects.length +\n        '):</strong> You paid the exact same amount to the same UPI ID within ' +\n        CONFIG.RETRY_SUSPECT_WINDOW_MINUTES +\n        ' minutes. Check the Transactions sheet and tick <code>Mark Failed</code> if the first payment failed.</p>'\n      : '';\n\n    var htmlBody =\n      '<div style=\"font-family:-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;max-width:600px;color:#18181b;line-height:1.5;\">' +\n      '<h2 style=\"margin:0 0 6px;\">UPI Watch · Daily Sub-₹' + CONFIG.SUB_SMS_THRESHOLD_INR + ' Digest</h2>' +\n      '<p style=\"margin:0 0 16px;color:#52525b;\">' + todayIST + ' (IST) — Catching every rupee bank SMS no longer sends.</p>' +\n      '<div style=\"background:#f6f2ea;padding:14px 16px;border-radius:8px;margin-bottom:16px;\">' +\n      '<strong>Since last digest (&le; ₹' + CONFIG.SUB_SMS_THRESHOLD_INR + '):</strong> ' + recentSub500.length + ' payments totaling <strong>' + UpiWatchCore.formatINR(recentTotal) + '</strong><br>' +\n      '<strong>Actionable RBI ₹100/day Claims:</strong> ' + actionable.length + ' (' + UpiWatchCore.formatINR(analysis.summary.totalCompensationOwed) + ' owed)' +\n      '</div>' +\n      failedHtml +\n      retryHtml +\n      (recentSub500.length\n        ? '<table style=\"width:100%;border-collapse:collapse;font-size:14px;margin-bottom:16px;\">' +\n          '<thead><tr style=\"text-align:left;background:#18181b;color:#fff;\">' +\n          '<th style=\"padding:7px 10px;\">Date / Time</th><th style=\"padding:7px 10px;\">Bank</th><th style=\"padding:7px 10px;\">Paid To</th><th style=\"padding:7px 10px;text-align:right;\">Amount</th>' +\n          '</tr></thead><tbody>' + rowsHtml + '</tbody></table>'\n        : '') +\n      (actionable.length\n        ? '<h3 style=\"margin:12px 0 6px;color:#b42318;\">RBI ₹100/Day Claims (RBI/DPSS/2026-27/484)</h3><ul style=\"padding-left:18px;\">' + claimsHtml + '</ul>'\n        : '') +\n      '<p style=\"margin-top:16px;\"><a href=\"' + ss.getUrl() + '\" style=\"display:inline-block;background:#18181b;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;font-weight:600;\">Open UPI Watch Sheet</a></p>' +\n      '</div>';\n\n    GmailApp.sendEmail(me, subject, 'Open HTML view to see your UPI Watch daily digest: ' + ss.getUrl(), {\n      htmlBody: htmlBody\n    });\n    props.setProperty(PROP_KEYS.LAST_DIGEST_EPOCH_MS, String(nowMs));\n  });\n}\n\nfunction dispatchPushAlerts_(newlyParsed, startedMs) {\n  if (!CONFIG.NTFY_TOPIC && !(CONFIG.TELEGRAM_BOT_TOKEN && CONFIG.TELEGRAM_CHAT_ID)) {\n    return;\n  }\n  var props = PropertiesService.getUserProperties();\n  var pushed = safeJsonParse_(props.getProperty(PROP_KEYS.PUSHED_MSG_IDS), {});\n\n  for (var i = 0; i < newlyParsed.length; i++) {\n    if (startedMs && Date.now() - startedMs > RUNTIME_LIMITS.MAX_RUNTIME_MS + 45000) break;\n    var t = newlyParsed[i];\n    if (pushed[t.messageId]) continue;\n    if (t.type !== 'DEBIT' && t.type !== 'FAILED' && t.type !== 'REVERSAL') continue;\n    if (t.type === 'DEBIT' && CONFIG.PUSH_ONLY_SUB_500 && !t.isSub500) continue;\n\n    var title =\n      t.type === 'FAILED'\n        ? 'Failed UPI: ' + UpiWatchCore.formatINR(t.amount)\n        : t.type === 'REVERSAL'\n          ? 'UPI Reversed: ' + UpiWatchCore.formatINR(t.amount)\n          : (t.isSub500 ? 'UPI <=₹' + CONFIG.SUB_SMS_THRESHOLD_INR + ': ' : 'UPI Debit: ') +\n            UpiWatchCore.formatINR(t.amount);\n\n    var body =\n      t.bankId + ' XX' + (t.accountLast4 || '----') + ' · ' + t.counterparty +\n      (t.utr ? ' · UTR ' + t.utr : '') + ' · ' + t.timestampIST;\n\n    if (sendPushMessage_(title, body)) {\n      pushed[t.messageId] = Math.floor(Date.now() / 1000);\n    }\n  }\n\n  props.setProperty(PROP_KEYS.PUSHED_MSG_IDS, JSON.stringify(pruneMapByBytes_(pushed, RUNTIME_LIMITS.MAX_PROP_BYTES)));\n}\n\nfunction sendPushMessage_(title, body) {\n  /* __UPI_WATCH_PUSH_START__ */\n  var anySent = false;\n  if (CONFIG.NTFY_TOPIC) {\n    try {\n      // B15: POST UTF-8 JSON to ntfy server root so ₹ in titles never breaks RFC 7230 HTTP headers\n      var baseUrl = String(CONFIG.NTFY_SERVER || 'https://ntfy.sh').replace(/\\/+$/, '');\n      var ntfyHeaders = {};\n      if (CONFIG.NTFY_AUTH_TOKEN) {\n        ntfyHeaders.Authorization = 'Bearer ' + String(CONFIG.NTFY_AUTH_TOKEN).trim();\n      }\n      var resp = UrlFetchApp.fetch(baseUrl, {\n        method: 'post',\n        contentType: 'application/json',\n        headers: ntfyHeaders,\n        payload: JSON.stringify({\n          topic: String(CONFIG.NTFY_TOPIC).trim(),\n          title: String(title || ''),\n          message: String(body || ''),\n          tags: ['money_with_wings']\n        }),\n        muteHttpExceptions: true\n      });\n      var code = resp && typeof resp.getResponseCode === 'function' ? resp.getResponseCode() : 200;\n      if (code >= 200 && code < 300) {\n        anySent = true;\n      } else {\n        Logger.log('ntfy push failed with HTTP ' + code);\n      }\n    } catch (e) {\n      Logger.log('ntfy push failed: ' + e);\n    }\n  }\n\n  if (CONFIG.TELEGRAM_BOT_TOKEN && CONFIG.TELEGRAM_CHAT_ID) {\n    try {\n      var tgUrl = 'https://api.telegram.org/bot' + CONFIG.TELEGRAM_BOT_TOKEN + '/sendMessage';\n      var tgResp = UrlFetchApp.fetch(tgUrl, {\n        method: 'post',\n        contentType: 'application/json',\n        payload: JSON.stringify({\n          chat_id: CONFIG.TELEGRAM_CHAT_ID,\n          text: title + '\\n' + body\n        }),\n        muteHttpExceptions: true\n      });\n      var tgCode = tgResp && typeof tgResp.getResponseCode === 'function' ? tgResp.getResponseCode() : 200;\n      if (tgCode >= 200 && tgCode < 300) {\n        anySent = true;\n      } else {\n        Logger.log('Telegram push failed with HTTP ' + tgCode);\n      }\n    } catch (e) {\n      Logger.log('Telegram push failed: ' + e);\n    }\n  }\n  return anySent;\n  /* __UPI_WATCH_PUSH_END__ */\n}\n\n/* ============================================================================\n * LOCK, AUTH, GMAIL & SPREADSHEET HELPERS\n * ==========================================================================*/\n\nfunction withUserLock_(fn) {\n  if (LOCK_DEPTH_ > 0) {\n    return fn();\n  }\n  var lock = LockService.getUserLock();\n  if (!lock.tryLock(25000)) {\n    Logger.log('Another UPI Watch run is already active; skipping.');\n    return {\n      newCount: 0,\n      unparsedCount: 0,\n      totalTransactions: 0,\n      sub500DebitsCount: 0,\n      sub500DebitsAmount: 0,\n      actionableClaimsCount: 0,\n      totalCompensationOwed: 0,\n      pausedAtBudget: false\n    };\n  }\n  LOCK_DEPTH_++;\n  try {\n    return fn();\n  } finally {\n    LOCK_DEPTH_--;\n    lock.releaseLock();\n  }\n}\n\nfunction getOwnerEmail_(props) {\n  var email = '';\n  try {\n    if (Session && typeof Session.getEffectiveUser === 'function') {\n      email = Session.getEffectiveUser().getEmail() || '';\n    }\n  } catch (e) {}\n  if (!email) {\n    try {\n      if (Session && typeof Session.getActiveUser === 'function') {\n        email = Session.getActiveUser().getEmail() || '';\n      }\n    } catch (e) {}\n  }\n  if (!email && props) {\n    email = props.getProperty(PROP_KEYS.OWNER_EMAIL) || '';\n  }\n  return email;\n}\n\nfunction passesEmailAuthHeader_(msg) {\n  if (!msg || typeof msg.getHeader !== 'function') return true;\n  try {\n    var auth = String(msg.getHeader('Authentication-Results') || '').toLowerCase();\n    if (!auth) return true;\n    if (/\\bdmarc=fail\\b/.test(auth)) return false;\n    if (/\\bdkim=fail\\b/.test(auth) && !/\\bdmarc=pass\\b/.test(auth)) return false;\n    return true;\n  } catch (e) {\n    return true;\n  }\n}\n\nfunction shouldQuarantineUnparsed_(fromStr, subjStr, bodyStr) {\n  var bank = UpiWatchCore.detectBank(fromStr, subjStr, bodyStr, false);\n  if (!bank || !bank.senderVerified) return false;\n  var text = String(subjStr || '') + '\\n' + String(bodyStr || '').slice(0, 4000);\n  if (/\\b(one[\\s-]time\\s+password|OTP\\s+is|e-?statement|monthly\\s+statement|credit\\s+card\\s+statement|pre-approved\\s+loan)\\b/i.test(text)) {\n    return false;\n  }\n  var hasMoneyOrRef = /(?:Rs\\.?|INR|₹)\\s*[\\d,]+|\\b\\d{12}\\b/i.test(text);\n  var hasTxnCue = /\\b(UPI|VPA|debited|credited|reversal|reversed|refund|failed|transaction|Ref)\\b/i.test(text);\n  return hasMoneyOrRef && hasTxnCue;\n}\n\nfunction buildGmailMessageUrl_(ownerEmail, msgId) {\n  if (ownerEmail) {\n    return 'https://mail.google.com/mail/?authuser=' + encodeURIComponent(ownerEmail) + '#all/' + msgId;\n  }\n  return 'https://mail.google.com/mail/u/0/#all/' + msgId;\n}\n\nfunction ensureGmailLabels_() {\n  var existingByName = {};\n  if (typeof GmailApp.getUserLabels === 'function') {\n    var all = GmailApp.getUserLabels() || [];\n    for (var i = 0; i < all.length; i++) {\n      existingByName[all[i].getName()] = all[i];\n    }\n  }\n  var out = {};\n  var keys = Object.keys(LABELS);\n  for (var k = 0; k < keys.length; k++) {\n    var name = LABELS[keys[k]];\n    out[keys[k]] = existingByName[name] || GmailApp.getUserLabelByName(name) || GmailApp.createLabel(name);\n  }\n  return out;\n}\n\nfunction applyLabelToThreads_(label, threads) {\n  if (!label || !threads || !threads.length) return;\n  if (typeof label.addToThreads === 'function') {\n    for (var i = 0; i < threads.length; i += 100) {\n      label.addToThreads(threads.slice(i, i + 100));\n    }\n    return;\n  }\n  for (var j = 0; j < threads.length; j++) {\n    threads[j].addLabel(label);\n  }\n}\n\nfunction getOrCreateSpreadsheet_() {\n  var active = SpreadsheetApp.getActiveSpreadsheet();\n  if (active) return active;\n\n  var props = PropertiesService.getUserProperties();\n  var savedId = props.getProperty(PROP_KEYS.SPREADSHEET_ID);\n  if (savedId) {\n    try {\n      return SpreadsheetApp.openById(savedId);\n    } catch (e) {\n      Logger.log('Saved spreadsheet unreachable; creating a new one.');\n    }\n  }\n\n  var ss = SpreadsheetApp.create('UPI Watch — Sub-₹500 Alerts & RBI ₹100/day Tracker');\n  props.setProperty(PROP_KEYS.SPREADSHEET_ID, ss.getId());\n  return ss;\n}\n\nfunction ensureSheetStructure_(ss) {\n  // B6: Lock spreadsheet timezone to IST so date formatting never drifts\n  if (typeof ss.setSpreadsheetTimeZone === 'function') {\n    try {\n      ss.setSpreadsheetTimeZone('Asia/Kolkata');\n    } catch (tzErr) {}\n  }\n\n  // M11: Create data tabs BEFORE Dashboard so Dashboard formulas never lock into #REF!\n  var txns = ss.getSheetByName(SHEETS.TRANSACTIONS);\n  if (!txns) {\n    txns = ss.insertSheet(SHEETS.TRANSACTIONS);\n    txns.getRange(1, 1, 1, TXN_HEADERS.length).setValues([TXN_HEADERS]);\n    styleHeaderRow_(txns, TXN_HEADERS.length, '#18181b');\n    txns.setFrozenRows(1);\n    txns.setColumnWidths(1, 15, 130);\n    txns.setColumnWidth(8, 200);\n    txns.setColumnWidth(9, 200);\n    txns.setColumnWidth(12, 240);\n    txns.hideColumns(15);\n    applyTransactionsConditionalFormatting_(txns);\n  }\n\n  var claims = ss.getSheetByName(SHEETS.CLAIMS);\n  if (!claims) {\n    claims = ss.insertSheet(SHEETS.CLAIMS);\n    claims.getRange(1, 1, 1, CLAIM_HEADERS.length).setValues([CLAIM_HEADERS]);\n    styleHeaderRow_(claims, CLAIM_HEADERS.length, '#991b1b');\n    claims.setFrozenRows(1);\n    claims.setColumnWidths(1, 17, 125);\n    claims.setColumnWidth(5, 180);\n    claims.setColumnWidth(15, 210);\n    claims.hideColumns(1);\n    applyClaimsConditionalFormatting_(claims);\n  }\n\n  var unparsed = ss.getSheetByName(SHEETS.UNPARSED);\n  if (!unparsed) {\n    unparsed = ss.insertSheet(SHEETS.UNPARSED);\n    unparsed.getRange(1, 1, 1, UNPARSED_HEADERS.length).setValues([UNPARSED_HEADERS]);\n    styleHeaderRow_(unparsed, UNPARSED_HEADERS.length, '#78716c');\n    unparsed.setFrozenRows(1);\n    unparsed.setColumnWidths(1, 5, 150);\n    unparsed.setColumnWidth(3, 320);\n    unparsed.hideColumns(5);\n  }\n\n  var dash = ss.getSheetByName(SHEETS.DASHBOARD);\n  if (!dash) {\n    var first = ss.getSheets()[0];\n    var canReuseFirst =\n      first &&\n      first.getName() !== SHEETS.TRANSACTIONS &&\n      first.getName() !== SHEETS.CLAIMS &&\n      first.getName() !== SHEETS.UNPARSED &&\n      first.getLastRow() === 0;\n    dash = canReuseFirst ? first.setName(SHEETS.DASHBOARD) : ss.insertSheet(SHEETS.DASHBOARD, 0);\n    buildDashboardSheet_(dash);\n  }\n}\n\nfunction applyTransactionsConditionalFormatting_(sheet) {\n  try {\n    if (typeof SpreadsheetApp.newConditionalFormatRule !== 'function') return;\n    // B5: Open-ended column ranges (`L2:L`, `F2:F`) work on fresh 1,000-row sheets AND >2,000-row sheets\n    var flagRange = sheet.getRange('L2:L');\n    var subRange = sheet.getRange('F2:F');\n    var rules = [\n      SpreadsheetApp.newConditionalFormatRule()\n        .whenTextContains('RBI')\n        .setBackground('#FEF2F2')\n        .setFontColor('#991B1B')\n        .setBold(true)\n        .setRanges([flagRange])\n        .build(),\n      SpreadsheetApp.newConditionalFormatRule()\n        .whenTextContains('Retry')\n        .setBackground('#FFFBEB')\n        .setFontColor('#B45309')\n        .setBold(true)\n        .setRanges([flagRange])\n        .build(),\n      SpreadsheetApp.newConditionalFormatRule()\n        .whenTextContains('Reversed within TAT')\n        .setBackground('#ECFDF3')\n        .setFontColor('#146C43')\n        .setRanges([flagRange])\n        .build(),\n      SpreadsheetApp.newConditionalFormatRule()\n        .whenTextEqualTo('YES')\n        .setBackground('#EDE9FE')\n        .setFontColor('#5B21B6')\n        .setBold(true)\n        .setRanges([subRange])\n        .build()\n    ];\n    sheet.setConditionalFormatRules(rules);\n  } catch (e) {\n    Logger.log('Transactions conditional formatting skipped: ' + e);\n  }\n}\n\nfunction applyClaimsConditionalFormatting_(sheet) {\n  try {\n    if (typeof SpreadsheetApp.newConditionalFormatRule !== 'function') return;\n    var statusRange = sheet.getRange('O2:O');\n    var rules = [\n      SpreadsheetApp.newConditionalFormatRule()\n        .whenTextContains('CLAIM_DUE')\n        .setBackground('#FEF2F2')\n        .setFontColor('#991B1B')\n        .setBold(true)\n        .setRanges([statusRange])\n        .build(),\n      SpreadsheetApp.newConditionalFormatRule()\n        .whenTextContains('OVERDUE')\n        .setBackground('#FEF2F2')\n        .setFontColor('#991B1B')\n        .setBold(true)\n        .setRanges([statusRange])\n        .build(),\n      SpreadsheetApp.newConditionalFormatRule()\n        .whenTextContains('SHORTFALL')\n        .setBackground('#FEF2F2')\n        .setFontColor('#991B1B')\n        .setBold(true)\n        .setRanges([statusRange])\n        .build(),\n      SpreadsheetApp.newConditionalFormatRule()\n        .whenTextContains('ON_TIME')\n        .setBackground('#ECFDF3')\n        .setFontColor('#146C43')\n        .setRanges([statusRange])\n        .build()\n    ];\n    sheet.setConditionalFormatRules(rules);\n  } catch (e) {\n    Logger.log('Claims conditional formatting skipped: ' + e);\n  }\n}\n\nfunction buildDashboardSheet_(dash) {\n  dash.setHiddenGridlines(true);\n  dash.setColumnWidth(1, 30);\n  dash.setColumnWidth(2, 270);\n  dash.setColumnWidth(3, 190);\n  dash.setColumnWidth(4, 240);\n  dash.setColumnWidth(5, 190);\n\n  var threshold = Number(CONFIG.SUB_SMS_THRESHOLD_INR) || 500;\n\n  dash.getRange('B2:E2').merge()\n    .setValue('UPI WATCH — Sub-₹' + threshold + ' Ledger & RBI ₹100/Day Tracker')\n    .setFontFamily('Georgia')\n    .setFontSize(18)\n    .setFontWeight('bold')\n    .setFontColor('#141413');\n\n  dash.getRange('B3:E3').merge()\n    .setValue('Tracks mandatory bank UPI emails after HDFC (Jan 1) & ICICI (Jan 7) SMS cutoffs + enforces RBI/DPSS/2026-27/484 (Dec 24, 2026).')\n    .setFontSize(10)\n    .setFontColor('#52525b');\n\n  var cards = [\n    [\n      'Sub-₹' + threshold + ' Spend (All Tracked)',\n      '=SUMIFS(Transactions!E:E, Transactions!D:D, \"DEBIT\", Transactions!E:E, \"<=' + threshold + '\")',\n      'Sub-₹' + threshold + ' Txn Count',\n      '=COUNTIFS(Transactions!D:D, \"DEBIT\", Transactions!E:E, \"<=' + threshold + '\")'\n    ],\n    [\n      'Total Gross UPI Debits',\n      '=SUMIFS(Transactions!E:E, Transactions!D:D, \"DEBIT\")',\n      'Possible Failed Retries',\n      '=COUNTIF(Transactions!L:L, \"*Retry*\")'\n    ],\n    [\n      'RBI ₹100/Day Compensation Owed',\n      '=SUMIFS(\\'RBI Claims\\'!M:M, \\'RBI Claims\\'!O:O, \"CLAIM_DUE_LATE_REVERSAL\") + SUMIFS(\\'RBI Claims\\'!M:M, \\'RBI Claims\\'!O:O, \"OVERDUE_UNREVERSED\") + SUMIFS(\\'RBI Claims\\'!M:M, \\'RBI Claims\\'!O:O, \"PARTIAL_COMPENSATION_SHORTFALL\")',\n      'Actionable RBI Claims',\n      '=COUNTIF(\\'RBI Claims\\'!O:O, \"CLAIM_DUE_LATE_REVERSAL\") + COUNTIF(\\'RBI Claims\\'!O:O, \"OVERDUE_UNREVERSED\") + COUNTIF(\\'RBI Claims\\'!O:O, \"PARTIAL_COMPENSATION_SHORTFALL\")'\n    ]\n  ];\n\n  var rowPtr = 5;\n  for (var i = 0; i < cards.length; i++) {\n    dash.getRange(rowPtr, 2).setValue(cards[i][0]).setFontWeight('bold').setBackground('#f6f2ea').setFontColor('#3f3f46');\n    dash.getRange(rowPtr, 3).setFormula(cards[i][1]).setFontSize(14).setFontWeight('bold').setBackground('#f6f2ea').setNumberFormat('₹#,##0.00');\n    dash.getRange(rowPtr, 4).setValue(cards[i][2]).setFontWeight('bold').setBackground('#f6f2ea').setFontColor('#3f3f46');\n    dash.getRange(rowPtr, 5).setFormula(cards[i][3]).setFontSize(14).setFontWeight('bold').setBackground('#f6f2ea').setNumberFormat('#,##0');\n    dash.setRowHeight(rowPtr, 34);\n    rowPtr += 2;\n  }\n\n  dash.getRange('B9:C9').setBackground('#fef2f2').setFontColor('#991b1b');\n  dash.getRange('D9:E9').setBackground('#fef2f2').setFontColor('#991b1b');\n\n  dash.getRange('B11').setValue('Unparsed Bank Alerts:').setFontWeight('bold').setFontColor('#52525b');\n  dash.getRange('C11').setFormula('=COUNTA(Unparsed!E2:E)').setFontWeight('bold').setFontColor('#52525b').setNumberFormat('#,##0');\n\n  dash.getRange('B13:E13').merge()\n    .setValue('HOW TO CATCH A SILENT FAILED UPI DEBIT')\n    .setFontWeight('bold').setFontSize(11).setFontColor('#141413');\n  dash.getRange('B14:E16').merge()\n    .setWrap(true)\n    .setVerticalAlignment('top')\n    .setValue(\n      '1. Automatic: If your bank sends a late reversal email (or a credit matching the same 12-digit UTR past 1 day for person / 5 days for merchant), UPI Watch computes ₹100/day and saves a ready-to-review Draft in Gmail.\\n' +\n      '2. Silent failure (money left your account, receiver never got it): Tick \"Mark Failed\" in the Transactions tab.\\n' +\n      '3. Native phone alerts (zero third-party apps): Open Gmail app -> Settings -> Manage labels -> UPI-Watch/Sub-500 -> turn on label notifications.'\n    )\n    .setFontColor('#3f3f46')\n    .setFontSize(10);\n\n  dash.getRange('B18').setValue('Last Synced (IST):').setFontWeight('bold').setFontColor('#52525b');\n  dash.getRange('C18').setValue('Not synced yet').setFontColor('#52525b');\n  dash.getRange('D18').setValue('Script Version:').setFontWeight('bold').setFontColor('#52525b');\n  dash.getRange('E18').setValue('v' + UpiWatchCore.VERSION).setFontColor('#52525b');\n}\n\nfunction updateDashboardMeta_(ss) {\n  var dash = ss.getSheetByName(SHEETS.DASHBOARD);\n  if (!dash) return;\n  dash.getRange('C18').setValue(\"'\" + UpiWatchCore.toISTTimestampString(new Date()));\n}\n\nfunction styleHeaderRow_(sheet, numCols, bgHex) {\n  sheet\n    .getRange(1, 1, 1, numCols)\n    .setBackground(bgHex)\n    .setFontColor('#ffffff')\n    .setFontWeight('bold')\n    .setFontSize(10);\n  sheet.setRowHeight(1, 30);\n}\n\nfunction formatTransactionRows_(sheet, startRow, count) {\n  sheet.getRange(startRow, 1, count, 2).setNumberFormat('@');\n  sheet.getRange(startRow, 5, count, 1).setNumberFormat('₹#,##0.00');\n  sheet.getRange(startRow, 13, count, 1).insertCheckboxes();\n  var catRule = SpreadsheetApp.newDataValidation()\n    .requireValueInList(['P2P', 'P2M'], true)\n    .setAllowInvalid(false)\n    .build();\n  sheet.getRange(startRow, 10, count, 1).setDataValidation(catRule);\n}\n\nfunction readExistingTransactionsMap_(txnSheet) {\n  var map = {};\n  var lastRow = txnSheet.getLastRow();\n  if (lastRow < 2) return map;\n  var data = txnSheet.getRange(2, 13, lastRow - 1, 3).getValues();\n  for (var i = 0; i < data.length; i++) {\n    var msgId = String(data[i][2] || '').trim();\n    if (msgId) {\n      map[msgId] = {\n        rowIndex: i + 2,\n        userFlaggedFailed: data[i][0] === true || String(data[i][0]).toUpperCase() === 'TRUE'\n      };\n    }\n  }\n  return map;\n}\n\nfunction readExistingUnparsedMap_(unparsedSheet) {\n  var map = {};\n  if (!unparsedSheet || unparsedSheet.getLastRow() < 2) return map;\n  var ids = unparsedSheet.getRange(2, 5, unparsedSheet.getLastRow() - 1, 1).getValues();\n  for (var i = 0; i < ids.length; i++) {\n    var id = String(ids[i][0] || '').trim();\n    if (id) map[id] = true;\n  }\n  return map;\n}\n\nfunction readExistingDraftedClaimsFromSheet_(claimSheet) {\n  var map = {};\n  if (!claimSheet || claimSheet.getLastRow() < 2) return map;\n  var keys = claimSheet.getRange(2, 1, claimSheet.getLastRow() - 1, 1).getValues();\n  var statuses = claimSheet.getRange(2, 16, claimSheet.getLastRow() - 1, 1).getValues();\n  for (var i = 0; i < keys.length; i++) {\n    var k = UpiWatchCore.unsanitizeSheetText(keys[i][0]);\n    if (k && String(statuses[i][0] || '').indexOf('Draft') !== -1) {\n      map[k] = true;\n    }\n  }\n  return map;\n}\n\nfunction utf8ByteLength_(str) {\n  var bytes = 0;\n  for (var i = 0; i < str.length; i++) {\n    var code = str.charCodeAt(i);\n    if (code < 0x80) bytes += 1;\n    else if (code < 0x800) bytes += 2;\n    else if (code >= 0xd800 && code <= 0xdbff) {\n      bytes += 4;\n      i++;\n    } else bytes += 3;\n  }\n  return bytes;\n}\n\n/**\n * M8 / N6: Prune property maps by UTF-8 byte length (<= 7,500 bytes), dropping the\n * oldest timestamps first rather than relying on V8 Object.keys() integer ordering.\n */\nfunction pruneMapByBytes_(obj, maxBytes) {\n  var src = obj || {};\n  if (utf8ByteLength_(JSON.stringify(src)) <= maxBytes) return src;\n\n  var entries = Object.keys(src).map(function (k) {\n    var v = src[k];\n    var ts = typeof v === 'number' ? v : v && typeof v.ts === 'number' ? v.ts : 0;\n    return { key: k, val: v, ts: ts };\n  });\n  entries.sort(function (a, b) {\n    return b.ts - a.ts; // newest first\n  });\n\n  var kept = {};\n  for (var i = 0; i < entries.length; i++) {\n    kept[entries[i].key] = entries[i].val;\n    if (utf8ByteLength_(JSON.stringify(kept)) > maxBytes) {\n      delete kept[entries[i].key];\n      break;\n    }\n  }\n  return kept;\n}\n\nfunction safeJsonParse_(str, fallback) {\n  if (!str) return fallback;\n  try {\n    return JSON.parse(str);\n  } catch (e) {\n    return fallback;\n  }\n}\n\nfunction escapeHtml_(s) {\n  return String(s || '')\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;')\n    .replace(/\"/g, '&quot;')\n    .replace(/'/g, '&#39;');\n}\n\n// ============================================================================\n// CORE PARSER & RBI ₹100/DAY TAT ENGINE (Auto-bundled from src/core.js)\n// ============================================================================\n\n/**\n * UPI Watch — Core Parser, RBI ₹100/Day TAT Engine & Escalation Draft Builder\n *\n * Pure JavaScript (ES2019+ compatible with Google Apps Script V8, Node.js, and Browsers).\n * Zero external dependencies. Runs 100% locally inside your own Google account or browser.\n *\n * Regulatory References:\n *  - RBI (Digital Payments – Customer Protection) Directions, 2026\n *    Notification: RBI/DPSS/2026-27/484 (dated December 24, 2026)\n *  - Harmonisation of Turn Around Time (TAT) and customer compensation for failed transactions\n *    Circular: DPSS.CO.PD No.629/02.01.014/2019-20 (dated September 20, 2019)\n *  - HDFC Bank (Jan 1, 2027) & ICICI Bank (Jan 7, 2027) sub-₹500 SMS cutoff:\n *    Email alerts remain mandatory for every transaction of any amount.\n */\n\nconst UpiWatchCore = (function () {\n  'use strict';\n\n  const VERSION = '1.2.0';\n  const IST_OFFSET_MS = 330 * 60 * 1000; // UTC+05:30 (India Standard Time — no DST)\n  const MS_PER_DAY = 24 * 60 * 60 * 1000;\n  const RBI_PENALTY_PER_DAY_INR = 100;\n  const DEFAULT_SUB_SMS_THRESHOLD_INR = 500;\n  const MAX_RAW_BODY_CHARS = 40000;\n\n  const BANKS = {\n    HDFC: {\n      id: 'HDFC',\n      name: 'HDFC Bank',\n      domains: ['hdfcbank.net', 'hdfcbank.com', 'hdfcbank.bank.in', 'hdfc.bank.in'],\n      grievanceEmail: 'pnohdfcbank@hdfc.bank.in',\n      grievancePortal: 'https://www.hdfc.bank.in',\n      escalationNote:\n        'HDFC Bank asks customers to log a Level-1 UPI dispute via HDFC NetBanking / MobileBanking / UPI app first, then escalate with the SR number to the Principal Nodal Officer (pnohdfcbank@hdfc.bank.in).'\n    },\n    ICICI: {\n      id: 'ICICI',\n      name: 'ICICI Bank',\n      domains: ['icicibank.com', 'icici.bank.in', 'icicibank.bank.in'],\n      grievanceEmail: 'pno@icicibank.com',\n      grievancePortal: 'https://www.icici.bank.in/complaint',\n      escalationNote:\n        'Raise the initial ticket on https://www.icici.bank.in/complaint or iMobile, and escalate to pno@icicibank.com if unresolved.'\n    },\n    SBI: {\n      id: 'SBI',\n      name: 'State Bank of India',\n      domains: ['sbi.co.in', 'sbi.bank.in'],\n      grievanceEmail: 'customercare@sbi.co.in',\n      grievancePortal: 'https://crcf.sbi.co.in/ccf/',\n      escalationNote: 'Log the complaint at customercare@sbi.co.in or https://crcf.sbi.co.in/ccf/.'\n    },\n    AXIS: {\n      id: 'AXIS',\n      name: 'Axis Bank',\n      domains: ['axisbank.com', 'axis.bank.in'],\n      grievanceEmail: 'nodal.officer@axis.bank.in',\n      grievancePortal: 'https://application.axis.bank.in/webforms/axis-support/index.aspx',\n      escalationNote:\n        'Log Level-1 ticket via Axis Support webform and escalate with ticket ID to nodal.officer@axis.bank.in or pno@axis.bank.in.'\n    },\n    KOTAK: {\n      id: 'KOTAK',\n      name: 'Kotak Mahindra Bank',\n      domains: ['kotak.com', 'kotak.bank.in', 'kotak811.bank.in'],\n      grievanceEmail: 'customersupport@kotak.bank.in',\n      grievancePortal: 'https://www.kotak.bank.in',\n      escalationNote:\n        'Send to customersupport@kotak.bank.in; escalate with SR number to nodalofficer@kotak.com or pno@kotak.com.'\n    },\n    IDFC: {\n      id: 'IDFC',\n      name: 'IDFC FIRST Bank',\n      domains: ['idfcfirstbank.com', 'idfcfirst.bank.in'],\n      grievanceEmail: 'pno@idfcfirstbank.com',\n      grievancePortal: 'https://www.idfcfirstbank.com',\n      escalationNote:\n        'Log the initial UPI complaint in the IDFC FIRST app or call 1800 10 888, then escalate with the SR number to pno@idfcfirstbank.com.'\n    },\n    FEDERAL: {\n      id: 'FEDERAL',\n      name: 'Federal Bank',\n      domains: ['federalbank.co.in', 'federal.bank.in'],\n      grievanceEmail: 'contact@federalbank.co.in',\n      grievancePortal: 'https://www.federalbank.co.in',\n      escalationNote:\n        'Send to contact@federalbank.co.in with your 12-digit UPI Ref (UTR) and escalate via Federal Bank grievance portal if unresolved.'\n    },\n    YES: {\n      id: 'YES',\n      name: 'YES Bank',\n      domains: ['yesbank.in', 'yes.bank.in'],\n      grievanceEmail: 'yestouch@yesbank.in',\n      grievancePortal: 'https://www.yesbank.in',\n      escalationNote:\n        'Send to yestouch@yesbank.in with your 12-digit UPI Ref (UTR) and escalate to YES Bank Principal Nodal Officer if unresolved.'\n    },\n    OTHER: {\n      id: 'OTHER',\n      name: 'Your Bank',\n      domains: [],\n      grievanceEmail: '',\n      grievancePortal: 'https://cms.rbi.org.in/',\n      escalationNote:\n        'Replace the recipient with your bank’s official Nodal Officer email. If unresolved after 30 days, file on RBI Ombudsman CMS (https://cms.rbi.org.in/).'\n    }\n  };\n\n  const SUPPORTED_BANK_IDS = ['HDFC', 'ICICI', 'SBI', 'AXIS', 'KOTAK', 'IDFC', 'FEDERAL', 'YES'];\n\n  // Allowed transactional subdomain labels under official bank domains (blocks arbitrary wildcard subdomains)\n  const ALLOWED_ALERT_SUBDOMAINS = new Set([\n    'alerts',\n    'alert',\n    'mail',\n    'email',\n    'notify',\n    'noreply',\n    'no-reply',\n    'upi',\n    'netbanking',\n    'ibanking',\n    'transaction',\n    'transactions',\n    'txn',\n    'info',\n    'care',\n    'service',\n    'services',\n    'support',\n    'statement',\n    'cbssbi',\n    'fedmail',\n    'instalerts',\n    'instaalerts',\n    'comms',\n    'communication'\n  ]);\n\n  // Derived automatically from BANKS + common email providers so bank domains are never duplicated\n  const NON_VPA_EMAIL_DOMAINS = (function () {\n    const set = new Set([\n      'gmail.com',\n      'googlemail.com',\n      'yahoo.com',\n      'yahoo.co.in',\n      'outlook.com',\n      'hotmail.com',\n      'icloud.com',\n      'proton.me',\n      'protonmail.com',\n      'rbi.org.in',\n      'npci.org.in'\n    ]);\n    for (let i = 0; i < SUPPORTED_BANK_IDS.length; i++) {\n      const doms = BANKS[SUPPORTED_BANK_IDS[i]].domains;\n      for (let j = 0; j < doms.length; j++) {\n        set.add(doms[j]);\n        set.add('alerts.' + doms[j]);\n      }\n    }\n    return set;\n  })();\n\n  // Structural Indian UPI merchant handles (GPay Business, Paytm QR, PhonePe Business, BharatPe, gateways)\n  const MERCHANT_VPA_PATTERNS = [\n    /@okbiz(?:axis|icici|hdfcbank|sbi)$/i,\n    /^paytmqr/i,\n    /^paytm[-.]/i,\n    /^bharatpe[-.]/i,\n    /^bharatpe\\d/i,\n    /^vyapar\\./i,\n    /^gpay[-.]/i,\n    /^phonepemerchant/i,\n    /^mswipe/i,\n    /^pine(?:labs)?[-.]/i,\n    /^q\\d+@/i,\n    /^bqr/i,\n    /\\.rzp@/i,\n    /\\.payu@/i,\n    /\\.cf@/i,\n    /\\.pos@/i,\n    /razorpay/i,\n    /billdesk/i,\n    /cashfree/i,\n    /juspay/i,\n    /ccavenue/i,\n    /pinelabs/i,\n    /ezetap/i,\n    /swiggy/i,\n    /zomato/i,\n    /zepto/i,\n    /blinkit/i,\n    /instamart/i,\n    /bigbasket/i,\n    /amazon/i,\n    /flipkart/i,\n    /myntra/i,\n    /nykaa/i,\n    /uber/i,\n    /olacabs/i,\n    /rapido/i,\n    /irctc/i,\n    /indigo/i,\n    /makemytrip/i,\n    /bookmyshow/i,\n    /netflix/i,\n    /spotify/i,\n    /^jio(?:mart|fiber|pay|telecom|cinema)/i,\n    /airtel/i,\n    /bescom/i,\n    /dmart/i,\n    /starbucks/i,\n    /thirdwave/i,\n    /chaipoint/i,\n    /dominos/i,\n    /cred\\.club/i,\n    /urbancompany/i,\n    /lenskart/i,\n    /apollo/i,\n    /pharmeasy/i,\n    /1mg/i\n  ];\n\n  const MERCHANT_NAME_PATTERNS = [\n    /\\b(PVT\\.?\\s*LTD\\.?|PRIVATE\\s+LIMITED|LIMITED|LTD\\.?|LLP|INC\\.?)\\b/i,\n    /\\b(ENTERPRISES|TRADERS|STORES?|SUPERMARKET|MART|PHARMACY|MEDICALS?|RESTAURANT|CAFE|COFFEE|CHAI\\s+POINT|BAKERY|HOTEL|HOSPITAL|CLINIC|DIAGNOSTICS|SERVICES|SOLUTIONS|TECHNOLOGIES|INFOTECH|RETAIL|MOTORS|PETROLEUM|FUEL|FILLING\\s+STATION|CINEMAS?|THEATRE|COMMUNICATIONS|TELECOM|BROADBAND|ELECTRICITY|WATER\\s+SUPPLY|AIRLINES|TRAVELS)\\b/i,\n    /\\b(SWIGGY|ZOMATO|ZEPTO|BLINKIT|BIGBASKET|AMAZON|FLIPKART|MYNTRA|UBER|OLA|RAPIDO|IRCTC|DMART|RELIANCE|STARBUCKS|DOMINOS|MCDONALDS|KFC|NETFLIX|SPOTIFY|AIRTEL|JIOMART|BESCOM|BOOKMYSHOW)\\b/i\n  ];\n\n  const MONTH_MAP = {\n    jan: 1,\n    feb: 2,\n    mar: 3,\n    apr: 4,\n    may: 5,\n    jun: 6,\n    jul: 7,\n    aug: 8,\n    sep: 9,\n    sept: 9,\n    oct: 10,\n    nov: 11,\n    dec: 12\n  };\n\n  /* --------------------------------------------------------------------------\n   * Security & Spreadsheet / CSV Sanitization\n   * ------------------------------------------------------------------------*/\n\n  /**\n   * Neutralize spreadsheet AND CSV/Excel formula injection (=, +, -, @, |, tab, CR).\n   * Leading \"'\" prevents formula execution in Google Sheets (which eats \"'\");\n   * immediately following \"\\u200B\" remains in exported CSV/XLSX so Excel also treats it as text.\n   */\n  function sanitizeSheetText(val) {\n    if (val === null || val === undefined) return '';\n    const s = String(val).replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]/g, '').trim();\n    if (!s) return '';\n    if (/^[=+\\-@|\\t\\r]/.test(s)) {\n      return \"'\\u200B\" + s;\n    }\n    return s;\n  }\n\n  function unsanitizeSheetText(val) {\n    return String(val || '').replace(/^'\\u200B?/, '').replace(/^\\u200B/, '').trim();\n  }\n\n  /* --------------------------------------------------------------------------\n   * IST Date Utilities (Deterministic across all host/browser timezones)\n   * ------------------------------------------------------------------------*/\n\n  function pad2(n) {\n    return n < 10 ? '0' + n : String(n);\n  }\n\n  function isValidCalendarDate(year, month, day) {\n    if (year < 2020 || year > 2099 || month < 1 || month > 12 || day < 1 || day > 31) {\n      return false;\n    }\n    const check = new Date(Date.UTC(year, month - 1, day));\n    return (\n      check.getUTCFullYear() === year &&\n      check.getUTCMonth() === month - 1 &&\n      check.getUTCDate() === day\n    );\n  }\n\n  function toISTDateString(input) {\n    if (typeof input === 'string') {\n      const trimmed = unsanitizeSheetText(input);\n      if (/^\\d{4}-\\d{2}-\\d{2}$/.test(trimmed)) {\n        return trimmed;\n      }\n    }\n    const d = input instanceof Date ? input : new Date(input);\n    if (isNaN(d.getTime())) {\n      return null;\n    }\n    const ist = new Date(d.getTime() + IST_OFFSET_MS);\n    return (\n      ist.getUTCFullYear() +\n      '-' +\n      pad2(ist.getUTCMonth() + 1) +\n      '-' +\n      pad2(ist.getUTCDate())\n    );\n  }\n\n  function toISTTimestampString(input) {\n    const d = input instanceof Date ? input : new Date(input);\n    if (isNaN(d.getTime())) {\n      return '';\n    }\n    const ist = new Date(d.getTime() + IST_OFFSET_MS);\n    return (\n      ist.getUTCFullYear() +\n      '-' +\n      pad2(ist.getUTCMonth() + 1) +\n      '-' +\n      pad2(ist.getUTCDate()) +\n      ' ' +\n      pad2(ist.getUTCHours()) +\n      ':' +\n      pad2(ist.getUTCMinutes()) +\n      ' IST'\n    );\n  }\n\n  function parseDateKeyUTC(dateStr) {\n    const m = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(unsanitizeSheetText(dateStr));\n    if (!m) return null;\n    const y = Number(m[1]);\n    const mo = Number(m[2]);\n    const d = Number(m[3]);\n    if (!isValidCalendarDate(y, mo, d)) return null;\n    return Date.UTC(y, mo - 1, d);\n  }\n\n  function addCalendarDaysIST(dateStr, days) {\n    const ms = parseDateKeyUTC(dateStr);\n    if (ms === null) return null;\n    const next = new Date(ms + days * MS_PER_DAY);\n    return (\n      next.getUTCFullYear() +\n      '-' +\n      pad2(next.getUTCMonth() + 1) +\n      '-' +\n      pad2(next.getUTCDate())\n    );\n  }\n\n  function calendarDaysBetweenIST(startDateStr, endDateStr) {\n    const s = parseDateKeyUTC(startDateStr);\n    const e = parseDateKeyUTC(endDateStr);\n    if (s === null || e === null) return 0;\n    return Math.round((e - s) / MS_PER_DAY);\n  }\n\n  function parseSingleDateToken(rawToken) {\n    const s = String(rawToken || '').trim();\n    let m = /^(\\d{1,2})[\\s\\-\\/]?(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*[\\s\\-\\/]?(\\d{2,4})$/i.exec(s);\n    if (m) {\n      const day = Number(m[1]);\n      const mon = MONTH_MAP[m[2].toLowerCase().slice(0, 3)];\n      let year = Number(m[3]);\n      if (year < 100) year += 2000;\n      if (mon && isValidCalendarDate(year, mon, day)) {\n        return year + '-' + pad2(mon) + '-' + pad2(day);\n      }\n      return null;\n    }\n\n    m = /^(\\d{4})[\\-\\/](\\d{1,2})[\\-\\/](\\d{1,2})$/.exec(s);\n    if (m) {\n      const year = Number(m[1]);\n      const mon = Number(m[2]);\n      const day = Number(m[3]);\n      if (isValidCalendarDate(year, mon, day)) {\n        return year + '-' + pad2(mon) + '-' + pad2(day);\n      }\n      return null;\n    }\n\n    m = /^(\\d{1,2})[\\-\\/](\\d{1,2})[\\-\\/](\\d{2,4})$/.exec(s);\n    if (m) {\n      const day = Number(m[1]);\n      const mon = Number(m[2]);\n      let year = Number(m[3]);\n      if (year < 100) year += 2000;\n      if (isValidCalendarDate(year, mon, day)) {\n        return year + '-' + pad2(mon) + '-' + pad2(day);\n      }\n    }\n    return null;\n  }\n\n  const DATE_TOKEN_SRC =\n    '(?:\\\\d{1,2}[\\\\s\\\\-\\\\/]?(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*[\\\\s\\\\-\\\\/]?\\\\d{2,4}|\\\\d{4}[\\\\-\\\\/]\\\\d{1,2}[\\\\-\\\\/]\\\\d{1,2}|\\\\d{1,2}[\\\\-\\\\/]\\\\d{1,2}[\\\\-\\\\/]\\\\d{2,4})';\n\n  /**\n   * Extract the transaction date in IST from an email body without letting footer/policy\n   * dates (e.g., \"Effective 01 Jan 2027\") or original debit dates on reversal emails leak in.\n   */\n  function parseBodyDateIST(text, emailDateIST, txnType) {\n    const src = String(text || '');\n    const isReversalOrComp = txnType === 'REVERSAL' || txnType === 'COMPENSATION_CREDIT' || txnType === 'REFUND';\n\n    function withinWindow(iso) {\n      if (!iso) return false;\n      if (!emailDateIST) return true;\n      const diff = calendarDaysBetweenIST(iso, emailDateIST);\n      return diff >= -2 && diff <= 45;\n    }\n\n    // 1. For REVERSAL / REFUND / COMPENSATION_CREDIT: only accept a date explicitly anchored\n    //    to the reversal/credit event itself; otherwise trust emailDateIST directly.\n    if (isReversalOrComp) {\n      const revAnchorRe = new RegExp(\n        '(?:reversed(?:\\\\s+and\\\\s+credited)?|credited(?:\\\\s+back)?|refunded|processed)[^.\\\\n]{0,90}?\\\\bon\\\\s+(' +\n          DATE_TOKEN_SRC +\n          ')\\\\b',\n        'gi'\n      );\n      let m;\n      const revMatches = [];\n      while ((m = revAnchorRe.exec(src)) !== null) {\n        const before = src.slice(Math.max(0, m.index - 25), m.index);\n        if (/\\b(?:original|failed\\s+on|dated|effective|circular)\\b/i.test(before)) continue;\n        const iso = parseSingleDateToken(m[1]);\n        if (iso && withinWindow(iso)) revMatches.push(iso);\n      }\n      if (revMatches.length) {\n        // If multiple credit dates exist, pick the latest date <= emailDateIST\n        revMatches.sort();\n        return revMatches[revMatches.length - 1];\n      }\n      return emailDateIST || null;\n    }\n\n    // 2. For DEBIT / FAILED / CREDIT: prefer dates anchored directly to transaction wording\n    const txnAnchorRe = new RegExp(\n      '(?:debited|debit\\\\s+by\\\\s+transfer|credited|transferred|paid|sent|failed|date(?:\\\\s*&\\\\s*time)?\\\\s*[:\\\\-])[^\\\\n]{0,120}?(?:\\\\bon\\\\s+|[:\\\\-]\\\\s*)?(' +\n        DATE_TOKEN_SRC +\n        ')\\\\b',\n      'gi'\n    );\n    let m;\n    while ((m = txnAnchorRe.exec(src)) !== null) {\n      const prefix = src.slice(Math.max(0, m.index - 35), m.index + m[0].length - m[1].length);\n      if (/\\b(?:effective|w\\.?\\s*e\\.?\\s*f\\.?|circular|policy|terms|notice)\\b/i.test(prefix)) continue;\n      const iso = parseSingleDateToken(m[1]);\n      if (iso && withinWindow(iso)) {\n        return iso;\n      }\n    }\n\n    // 3. Fallback: scan remaining anchored dates in text order (skipping policy/effective context)\n    const fallbackRe = new RegExp(\n      '(?:\\\\bon\\\\b|\\\\bdate(?:\\\\s*&\\\\s*time)?\\\\b[:\\\\s-]*|\\\\bdated?\\\\b[:\\\\s-]*)\\\\s*(' +\n        DATE_TOKEN_SRC +\n        ')\\\\b|\\\\b(\\\\d{1,2}[\\\\s\\\\-\\\\/]?(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*[\\\\s\\\\-\\\\/]?\\\\d{2,4})\\\\b',\n      'gi'\n    );\n    const candidates = [];\n    while ((m = fallbackRe.exec(src)) !== null) {\n      const token = m[1] || m[2];\n      const before = src.slice(Math.max(0, m.index - 40), m.index);\n      if (/\\b(?:effective|w\\.?\\s*e\\.?\\s*f\\.?|circular|policy|terms|notice|revised|notification)\\b/i.test(before)) {\n        continue;\n      }\n      const iso = parseSingleDateToken(token);\n      if (iso && withinWindow(iso)) {\n        candidates.push(iso);\n      }\n    }\n\n    if (!candidates.length) return null;\n    if (emailDateIST) {\n      // Pick the valid candidate closest to emailDateIST\n      candidates.sort(function (a, b) {\n        return (\n          Math.abs(calendarDaysBetweenIST(a, emailDateIST)) -\n          Math.abs(calendarDaysBetweenIST(b, emailDateIST))\n        );\n      });\n    }\n    return candidates[0];\n  }\n\n  /* --------------------------------------------------------------------------\n   * Bank Identification & Spoof Protection (RFC 5322 Strict)\n   * ------------------------------------------------------------------------*/\n\n  /**\n   * Extract the true RFC 5322 sender address safely:\n   * - Strips quoted display names (\"...\") and comments ((...)) first so\n   *   `From: <attacker@evil.com> (<alerts@hdfcbank.net>)` and\n   *   `\"alerts@hdfcbank.net\" <scammer@evil.com>` never spoof a verified bank.\n   * - Rejects headers containing multiple `<...>` angle-bracket addresses.\n   */\n  function extractEmailAddress(fromHeader) {\n    if (!fromHeader) return '';\n    let str = String(fromHeader);\n\n    // Strip escaped characters inside quotes, then quoted display strings\n    str = str.replace(/\"(?:\\\\.|[^\"\\\\])*\"/g, ' ');\n\n    // Iteratively strip RFC 5322 parenthesized comments (handles nested comments)\n    let prev = '';\n    for (let guard = 0; guard < 6 && str !== prev; guard++) {\n      prev = str;\n      str = str.replace(/\\([^()]*\\)/g, ' ');\n    }\n\n    const angles = str.match(/<([^>\\s]+@[^>\\s]+)>/g);\n    if (angles && angles.length) {\n      if (angles.length > 1) {\n        // Ambiguous/malformed multiple angle-addr header -> refuse\n        return '';\n      }\n      return angles[0].slice(1, -1).toLowerCase().trim();\n    }\n\n    const bare = str.match(/\\b([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,})\\b/g);\n    if (bare && bare.length === 1) {\n      return bare[0].toLowerCase().trim();\n    }\n    return '';\n  }\n\n  function domainMatches(host, allowedDomain) {\n    if (!host || !allowedDomain) return false;\n    if (host === allowedDomain) return true;\n    const suffix = '.' + allowedDomain;\n    if (!host.endsWith(suffix)) return false;\n    // Allow only known transactional bank subdomain prefixes (e.g. alerts.sbi.co.in, mail.hdfcbank.net)\n    const sub = host.slice(0, host.length - suffix.length);\n    return ALLOWED_ALERT_SUBDOMAINS.has(sub);\n  }\n\n  function detectBank(fromHeader, subject, body, allowTextFallback) {\n    const email = extractEmailAddress(fromHeader);\n    if (email) {\n      const host = email.split('@')[1] || '';\n      for (let i = 0; i < SUPPORTED_BANK_IDS.length; i++) {\n        const bank = BANKS[SUPPORTED_BANK_IDS[i]];\n        for (let j = 0; j < bank.domains.length; j++) {\n          if (domainMatches(host, bank.domains[j])) {\n            return { bankId: bank.id, bankName: bank.name, senderVerified: true, senderEmail: email };\n          }\n        }\n      }\n      return { bankId: 'OTHER', bankName: 'Unknown Sender', senderVerified: false, senderEmail: email };\n    }\n\n    // If a non-empty From header existed but failed RFC 5322 extraction (e.g. spoofed multiple angles), reject!\n    if (fromHeader && String(fromHeader).trim() && !allowTextFallback) {\n      return { bankId: 'OTHER', bankName: 'Malformed Sender', senderVerified: false, senderEmail: '' };\n    }\n\n    if (allowTextFallback) {\n      const combined = (subject || '') + '\\n' + (body || '');\n      if (/\\bHDFC\\s*Bank\\b/i.test(combined)) {\n        return { bankId: 'HDFC', bankName: BANKS.HDFC.name, senderVerified: false, senderEmail: '' };\n      }\n      if (/\\bICICI\\s*Bank\\b/i.test(combined)) {\n        return { bankId: 'ICICI', bankName: BANKS.ICICI.name, senderVerified: false, senderEmail: '' };\n      }\n      if (/\\b(SBI|State\\s+Bank\\s+of\\s+India)\\b/i.test(combined)) {\n        return { bankId: 'SBI', bankName: BANKS.SBI.name, senderVerified: false, senderEmail: '' };\n      }\n      if (/\\bAxis\\s*Bank\\b/i.test(combined)) {\n        return { bankId: 'AXIS', bankName: BANKS.AXIS.name, senderVerified: false, senderEmail: '' };\n      }\n      if (/\\bKotak\\s*(Mahindra\\s*)?Bank\\b/i.test(combined)) {\n        return { bankId: 'KOTAK', bankName: BANKS.KOTAK.name, senderVerified: false, senderEmail: '' };\n      }\n      if (/\\bIDFC\\s*FIRST\\b/i.test(combined)) {\n        return { bankId: 'IDFC', bankName: BANKS.IDFC.name, senderVerified: false, senderEmail: '' };\n      }\n      if (/\\bFederal\\s*Bank\\b/i.test(combined)) {\n        return { bankId: 'FEDERAL', bankName: BANKS.FEDERAL.name, senderVerified: false, senderEmail: '' };\n      }\n      if (/\\bYES\\s*Bank\\b/i.test(combined)) {\n        return { bankId: 'YES', bankName: BANKS.YES.name, senderVerified: false, senderEmail: '' };\n      }\n    }\n\n    return { bankId: 'OTHER', bankName: BANKS.OTHER.name, senderVerified: false, senderEmail: email };\n  }\n\n  /**\n   * Build Gmail search query covering all selected banks (legacy + official .bank.in domains).\n   * Supports rolling epoch cursors (`afterEpochSec`, `beforeEpochSec`) so grouped bank threads\n   * are NEVER dropped by thread-scoped `-label:` exclusions.\n   */\n  function buildGmailSearchQuery(bankIds, lookbackDays, optsOrExcludeLabel) {\n    const ids = Array.isArray(bankIds) && bankIds.length ? bankIds : SUPPORTED_BANK_IDS;\n    const domains = [];\n    for (let i = 0; i < ids.length; i++) {\n      const b = BANKS[ids[i]];\n      if (b && b.domains) {\n        for (let j = 0; j < b.domains.length; j++) {\n          domains.push('from:' + b.domains[j]);\n        }\n      }\n    }\n    const fromClause = domains.length ? '(' + domains.join(' OR ') + ')' : '';\n    const keywordClause =\n      '(UPI OR VPA OR \"reference number\" OR \"Ref No\" OR UTR OR RRN OR reversal OR reversed OR refund OR refunded OR \"credited back\" OR \"RBI\" OR \"compensation\")';\n\n    let windowClauses = [];\n    let excludeClause = '';\n\n    if (optsOrExcludeLabel && typeof optsOrExcludeLabel === 'object') {\n      if (optsOrExcludeLabel.afterEpochSec > 0) {\n        windowClauses.push('after:' + Math.floor(optsOrExcludeLabel.afterEpochSec));\n      }\n      if (optsOrExcludeLabel.beforeEpochSec > 0) {\n        windowClauses.push('before:' + Math.ceil(optsOrExcludeLabel.beforeEpochSec));\n      }\n      if (!windowClauses.length && lookbackDays > 0) {\n        windowClauses.push('newer_than:' + Math.ceil(lookbackDays) + 'd');\n      }\n      if (optsOrExcludeLabel.excludeLabel) {\n        excludeClause = '-label:\"' + optsOrExcludeLabel.excludeLabel + '\"';\n      }\n    } else {\n      if (lookbackDays > 0) {\n        windowClauses.push('newer_than:' + Math.ceil(lookbackDays) + 'd');\n      }\n      if (typeof optsOrExcludeLabel === 'string' && optsOrExcludeLabel) {\n        excludeClause = '-label:\"' + optsOrExcludeLabel + '\"';\n      }\n    }\n\n    return [fromClause, keywordClause].concat(windowClauses, excludeClause ? [excludeClause] : []).filter(Boolean).join(' ');\n  }\n\n  /* --------------------------------------------------------------------------\n   * Text Cleaning & UPI Email Parser\n   * ------------------------------------------------------------------------*/\n\n  function normalizeText(raw) {\n    if (!raw) return '';\n    // Bound input size to prevent catastrophic regex backtracking on 2MB HTML newsletters\n    let text = String(raw);\n    if (text.length > MAX_RAW_BODY_CHARS) {\n      text = text.slice(0, MAX_RAW_BODY_CHARS);\n    }\n\n    const looksHtml = /<\\/?(?:html|head|body|table|tr|td|th|div|p|br|span|style|script)\\b/i.test(text);\n    if (looksHtml) {\n      text = text\n        .replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style>/gi, ' ')\n        .replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi, ' ')\n        // Preserve table key/value cell pairs (`<td>Amount</td><td>Rs. 250</td>` -> `Amount: Rs. 250`)\n        .replace(/<\\/t[hd]>\\s*<t[hd]\\b[^>]*>/gi, ': ')\n        .replace(/<br\\s*\\/?>/gi, '\\n')\n        .replace(/<\\/(p|div|tr|li|h\\d|table)>/gi, '\\n')\n        // Strip ONLY actual HTML tags — never plain-text `<= Rs. 500 ... ->` spans!\n        .replace(/<\\/?[a-zA-Z][a-zA-Z0-9-]*(?:\\s[^<>]{0,400})?\\/?>/g, ' ');\n    }\n\n    return text\n      .replace(/&nbsp;/gi, ' ')\n      .replace(/&amp;/gi, '&')\n      .replace(/&lt;/gi, '<')\n      .replace(/&gt;/gi, '>')\n      .replace(/&#8377;|&#x20B9;/gi, '₹')\n      .replace(/\\r\\n/g, '\\n')\n      .replace(/[ \\t]+/g, ' ')\n      .replace(/\\n{3,}/g, '\\n\\n')\n      .trim();\n  }\n\n  /**\n   * Remove standard bank disclaimer/footer sentences so phrases like\n   * \"In case of a failed UPI transaction...\" or \"P2P (T+1) / P2M (T+5)\"\n   * do not poison transaction type or P2P/P2M classification.\n   */\n  function stripBoilerplateFooters(text) {\n    const lines = String(text || '').split('\\n');\n    const kept = [];\n    for (let i = 0; i < lines.length; i++) {\n      const line = lines[i].trim();\n      if (!line) continue;\n      // Always keep lines that directly report an account debit, credit, reversal, or transaction info\n      const isTxnLine =\n        /\\b(has\\s+been\\s+debited|is\\s+debited|was\\s+debited|debited\\s+(?:from|via|by|for|on)|amount\\s+debited|has\\s+been\\s+(?:successfully\\s+)?credited|is\\s+(?:successfully\\s+)?credited|credited\\s+to\\s+your|auto[\\s-]?reversal|reversed\\s+and\\s+credited|transaction\\s+info|info\\s*[:\\-]\\s*UPI|your\\s+UPI\\s+transaction\\s+failed|beneficiary\\s+(?:account\\s+)?not\\s+credited)\\b/i.test(\n          line\n        );\n      if (\n        !isTxnLine &&\n        /^(?:Disclaimer|Important\\s+Notice|Please\\s+note|Note:|In\\s+case\\s+of\\s+(?:a\\s+)?failed|If\\s+(?:this\\s+transaction\\s+was\\s+not|not\\s+done\\s+by|you\\s+have\\s+not\\s+authorized)|Effective\\s+\\d{1,2}[\\s\\-]|This\\s+is\\s+a\\s+system[\\s-]generated|For\\s+any\\s+(?:queries|dispute|assistance)|Warm\\s+Regards|Best\\s+Regards|Regards,)/i.test(\n          line\n        )\n      ) {\n        continue;\n      }\n      kept.push(line);\n    }\n    return kept.join('\\n');\n  }\n\n  function parseAmountNumber(raw) {\n    if (!raw) return null;\n    const cleaned = String(raw).replace(/,/g, '').trim();\n    const num = parseFloat(cleaned);\n    if (!isFinite(num) || num <= 0) return null;\n    return Math.round(num * 100) / 100;\n  }\n\n  function extractVpa(text) {\n    const matches = text.match(/\\b([a-zA-Z0-9][a-zA-Z0-9._-]{1,63}@[a-zA-Z][a-zA-Z0-9.-]{1,32})\\b/g) || [];\n    for (let i = 0; i < matches.length; i++) {\n      const candidate = matches[i].toLowerCase();\n      const parts = candidate.split('@');\n      const user = parts[0];\n      const domain = parts[1];\n      if (!domain) continue;\n      if (NON_VPA_EMAIL_DOMAINS.has(domain)) continue;\n      if (\n        /\\.(com|net|org|in|co\\.in|edu|gov|io|co|ai|dev|app|me|xyz|info|biz|bank\\.in)$/i.test(domain) &&\n        !/(paytm|okaxis|okhdfcbank|okicici|oksbi|okbizaxis|okbizicici|okbizhdfcbank|okbizsbi|ybl|ibl|axl|upi|apl|ikwik|pingpay|fbl|jupiteraxis|waaxis|wahdfcbank|waicici|wasbi|sbi|hdfcbank|icici|axisbank|kotak|indus|federal|barodampay|aubank|yesbank|hsbc|slice|cred\\.club)$/i.test(\n          domain\n        )\n      ) {\n        continue;\n      }\n      if (/^(alerts?|support|noreply|no-reply|customercare|grievance|pno|nodal|info|care|donotreply|contact|yestouch|fedmail)$/i.test(user)) {\n        continue;\n      }\n      return candidate;\n    }\n    return '';\n  }\n\n  function extractCounterparty(text, vpa) {\n    // Pattern 1: HDFC exact format — \"to VPA rahul.k@oksbi RAHUL KUMAR on 28-12-26\"\n    if (vpa) {\n      const escapedVpa = vpa.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');\n      const afterVpa = text.match(\n        new RegExp(\n          escapedVpa +\n            '\\\\s+([A-Za-z0-9&.,\\'\\\\-\\\\/ ]{2,60}?)(?=\\\\s+(?:on\\\\s+\\\\d|Your\\\\s+UPI|Ref|UTR|RRN|via\\\\s+UPI|is\\\\s+credited|has\\\\s+been|\\\\.|\\\\n|$))',\n          'i'\n        )\n      );\n      if (afterVpa && afterVpa[1]) {\n        const cleaned = afterVpa[1].trim().replace(/\\s+/g, ' ');\n        if (\n          cleaned.length >= 2 &&\n          !/^(?:on|from|to|via|at|for|in|by|is|was|is\\s+credited|has\\s+been\\s+credited|was\\s+credited|credited|debited|reversed|failed)$/i.test(\n            cleaned\n          )\n        ) {\n          return cleaned;\n        }\n      }\n    }\n\n    // Pattern 2: Axis / ICICI / Kotak \"Transaction Info: UPI/P2M/123456789012/SWIGGY\" or \"Info- UPI/...\"\n    const infoMatch = text.match(\n      /(?:Transaction\\s+)?Info\\s*[:\\-]\\s*UPI\\/(?:(?:P2[AM]|REV|CR|DR)\\/)?(?:\\d{12}\\/)?([A-Za-z0-9 &'_\\-]{2,55}?)(?=\\s*(?:\\.|\\/|\\n|Beneficiary|VPA|Ref(?:erence)?|UTR|RRN|$))/i\n    );\n    if (infoMatch && infoMatch[1]) {\n      const seg = infoMatch[1].split('/')[0].trim();\n      if (seg.length >= 2 && !/^\\d{12}$/.test(seg)) {\n        return seg;\n      }\n    }\n\n    // Pattern 3: SBI \"transfer to SANTHOSH KUMAR M Ref No 301786029918\" or \"trf to NAME\"\n    const sbiTransfer = text.match(\n      /\\b(?:transfer|trf)\\s+to\\s+([A-Za-z0-9 .&'_\\-]{2,55}?)(?=\\s+(?:Ref(?:erence)?|UTR|RRN|on\\s+\\d|via\\s+UPI|\\.|,|\\n|$))/i\n    );\n    if (sbiTransfer && sbiTransfer[1] && !/^VPA\\b/i.test(sbiTransfer[1])) {\n      return sbiTransfer[1].trim();\n    }\n\n    // Pattern 4: Explicit label \"Beneficiary Name: ...\" / \"Merchant: ...\" (bounded before trailing fields)\n    const namedField = text.match(\n      /(?:Beneficiary(?:\\s+Name)?|Merchant(?:\\s+Name)?|Payee)\\s*[:\\-]\\s*([A-Za-z0-9 .&'-]{2,55}?)(?=\\s*(?:\\.|,|\\n|Ref(?:erence)?|UTR|RRN|VPA|on\\s+\\d|$))/i\n    );\n    if (namedField && namedField[1]) {\n      return namedField[1].trim();\n    }\n\n    // Pattern 5: \"paid to <Name>\"\n    const paidTo = text.match(\n      /(?:paid|transferred|sent)\\s+to\\s+([A-Za-z0-9 .&'-]{2,45}?)(?=\\s+(?:via|on|Ref|UTR|is\\s+successful|\\.|,|\\n|$))/i\n    );\n    if (paidTo && paidTo[1] && !/^VPA\\b/i.test(paidTo[1])) {\n      return paidTo[1].trim();\n    }\n\n    if (vpa) {\n      return vpa.split('@')[0].replace(/[._-]+/g, ' ').trim();\n    }\n\n    return 'Unknown';\n  }\n\n  function extractAccountLast4(text) {\n    const patterns = [\n      /\\b(?:account|a\\/c|acct\\.?|ac)\\b\\s*(?:no\\.?|number|ending(?:\\s+with|\\s+in)?)?[\\s:*xX#\\-]*?(\\d{3,4})\\b/i,\n      /\\*\\*(\\d{3,4})\\b/,\n      /\\bX{1,8}(\\d{3,4})\\b/i\n    ];\n    for (let i = 0; i < patterns.length; i++) {\n      const m = text.match(patterns[i]);\n      if (m && m[1]) return m[1];\n    }\n    return '';\n  }\n\n  /**\n   * Extract ALL 12-digit UPI UTR / RRN reference numbers in text order.\n   * Reversal emails often print a new reversal RRN first and the original debit UTR second.\n   */\n  function extractAllUtrs(text) {\n    const seen = new Set();\n    const out = [];\n    const patterns = [\n      /(?:original\\s+(?:UPI\\s+)?(?:Ref(?:erence)?\\.?|UTR|RRN)|UPI\\s+(?:transaction\\s+)?reference\\s+(?:number|no\\.?)|transaction\\s+reference\\s+(?:number|no\\.?)|reversal\\s+reference\\s+(?:number|no\\.?)|UPI\\s+Ref\\.?(?:erence)?\\s*(?:No\\.?|Number|#)?|Ref\\.?(?:erence)?\\s*(?:No\\.?|Number|#)|UTR(?:\\s*(?:No\\.?|Number))?|RRN)\\s*(?:is|:|-)?\\s*(\\d{12})\\b/gi,\n      /UPI\\/(?:(?:P2[AM]|REV|CR|DR)\\/)?(\\d{12})\\b/gi,\n      /REV[\\-\\/]UPI[\\-\\/](\\d{12})\\b/gi,\n      /\\bRef\\.?\\s+(\\d{12})\\b/gi\n    ];\n    for (let i = 0; i < patterns.length; i++) {\n      let m;\n      while ((m = patterns[i].exec(text)) !== null) {\n        if (m[1] && !seen.has(m[1])) {\n          seen.add(m[1]);\n          out.push(m[1]);\n        }\n      }\n    }\n    return out;\n  }\n\n  function extractUtr(text) {\n    const all = extractAllUtrs(text);\n    return all.length ? all[0] : '';\n  }\n\n  function classifyCategoryDetailed(vpa, counterparty, nonFooterText) {\n    const combined = (vpa || '') + ' ' + (counterparty || '');\n    const text = nonFooterText || '';\n\n    // Check explicit UPI rail codes first (`UPI/P2M/...` or `UPI/P2P/...` / `UPI/P2A/...`)\n    if (/UPI\\/P2M\\b/i.test(text)) {\n      return { category: 'P2M', confidence: 'EXPLICIT' };\n    }\n    if (/UPI\\/(?:P2P|P2A)\\b/i.test(text)) {\n      return { category: 'P2P', confidence: 'EXPLICIT' };\n    }\n\n    // Check non-footer explicit wording only if it does NOT mention both P2P and P2M (TAT notice)\n    const mentionsP2M = /\\bP2M\\b|merchant\\s+payment|POS\\s+transaction/i.test(text);\n    const mentionsP2P = /\\b(?:P2P|P2A)\\b/i.test(text);\n    if (mentionsP2M && !mentionsP2P) {\n      return { category: 'P2M', confidence: 'EXPLICIT' };\n    }\n    if (mentionsP2P && !mentionsP2M) {\n      return { category: 'P2P', confidence: 'EXPLICIT' };\n    }\n\n    for (let i = 0; i < MERCHANT_VPA_PATTERNS.length; i++) {\n      if (MERCHANT_VPA_PATTERNS[i].test(vpa || '')) {\n        return { category: 'P2M', confidence: 'MERCHANT_RULE' };\n      }\n    }\n    for (let i = 0; i < MERCHANT_NAME_PATTERNS.length; i++) {\n      if (MERCHANT_NAME_PATTERNS[i].test(combined)) {\n        return { category: 'P2M', confidence: 'MERCHANT_RULE' };\n      }\n    }\n    return { category: 'P2P', confidence: 'INFERRED' };\n  }\n\n  /**\n   * Parse a single bank alert email into a structured UPI transaction object.\n   * Returns null if the email is not a recognized UPI / RBI compensation transaction alert.\n   */\n  function parseUpiEmail(input, options) {\n    const opts = options || {};\n    const subThreshold =\n      typeof opts.subSmsThreshold === 'number' ? opts.subSmsThreshold : DEFAULT_SUB_SMS_THRESHOLD_INR;\n    const allowUnverifiedSender = Boolean(opts.allowUnverifiedSender);\n\n    const subject = normalizeText(input.subject || '');\n    const body = normalizeText(input.body || '');\n    const fullText = (subject ? subject + '\\n' : '') + body;\n\n    if (!fullText) return null;\n\n    // Ignore obvious OTP / statement / marketing emails\n    if (\n      /\\b(one[\\s-]time\\s+password|OTP\\s+is|e-?statement\\s+for|monthly\\s+statement|pre-approved\\s+loan|credit\\s+limit\\s+increase)\\b/i.test(\n        fullText\n      ) &&\n      !/\\b(debited|debit\\s+by\\s+transfer|credited|reversed|refunded|failed\\s+UPI)\\b/i.test(fullText)\n    ) {\n      return null;\n    }\n\n    const bankInfo = detectBank(input.from, subject, body, allowUnverifiedSender);\n    if (input.from && !bankInfo.senderVerified && !allowUnverifiedSender) {\n      return null;\n    }\n\n    const coreText = stripBoilerplateFooters(fullText) || fullText;\n    const utrs = extractAllUtrs(fullText);\n\n    // UPI / VPA / Reversal-with-12-digit-UTR / RBI compensation signal\n    const hasUpiSignal =\n      /\\b(UPI|VPA|Unified\\s+Payments)\\b/i.test(fullText) ||\n      Boolean(extractVpa(fullText)) ||\n      (/\\b(transfer\\s+to|trf\\s+to|reversal|auto[\\s-]?reversal|REV[\\-\\/])\\b/i.test(fullText) && utrs.length > 0);\n    const hasRbiCompSignal =\n      /\\b(?:RBI|TAT|harmonisation|suo[\\s-]?motu)\\b/i.test(coreText) &&\n      /\\b(?:compensation|penalty)\\b/i.test(coreText) &&\n      /\\b(?:delayed|failed\\s+(?:UPI|transaction)|auto[\\s-]?reversal|TAT)\\b/i.test(coreText);\n\n    if (!hasUpiSignal && !hasRbiCompSignal) {\n      return null;\n    }\n\n    // Remove balance figures & \"Rs. 100/day\" rule citations when extracting fallback amounts\n    const amountSafeText = coreText\n      .replace(/(?:available|avail\\.?|closing|clear(?:ed)?)\\s+bal(?:ance)?\\s*(?:is|:|-)?\\s*(?:Rs\\.?|INR|₹)?\\s*[\\d,]+(?:\\.\\d{1,2})?/gi, ' ')\n      .replace(/(?:Rs\\.?|INR|₹)\\s*100(?:\\.00)?\\s*(?:\\/|per\\s+)calendar\\s*day/gi, ' ')\n      .replace(/(?:Rs\\.?|INR|₹)\\s*100(?:\\.00)?\\s*(?:\\/|per\\s+)day/gi, ' ');\n\n    let type = null;\n    let amount = null;\n\n    const CURR = '(?:Rs\\\\.?|INR|₹)\\\\s*([\\\\d,]+(?:\\\\.\\\\d{1,2})?)';\n\n    // 1. RBI suo-motu ₹100/day compensation credit (must NOT be principal auto-reversal)\n    const isPrincipalReversal =\n      /\\b(?:auto[\\s-]?reversal\\s+(?:of|credited|processed|for)|reversed\\s+and\\s+credited|reversal\\s+of\\s+(?:Rs\\.?|INR|₹)|amount\\s+has\\s+been\\s+reversed|REV[\\-\\/]UPI|UPI[\\-\\/]REV)\\b/i.test(\n        coreText\n      );\n    if (hasRbiCompSignal && !isPrincipalReversal && /\\bcredited\\b/i.test(coreText)) {\n      const compPatterns = [\n        new RegExp(CURR + '\\\\s+(?:has\\\\s+been|is|was)?\\\\s*(?:successfully\\\\s+)?credited', 'i'),\n        new RegExp('(?:compensation|penalty)\\\\s+(?:of|amount|credit)?\\\\s*[:\\\\-]?\\\\s*' + CURR, 'i'),\n        new RegExp('credited[^\\\\n]{0,40}?' + CURR, 'i')\n      ];\n      for (let i = 0; i < compPatterns.length; i++) {\n        const m = amountSafeText.match(compPatterns[i]);\n        if (m && m[1]) {\n          type = 'COMPENSATION_CREDIT';\n          amount = parseAmountNumber(m[1]);\n          break;\n        }\n      }\n    }\n\n    // 2. Explicit Failed-UPI Auto-Reversal (strictly distinct from generic merchant order refunds!)\n    if (!type) {\n      const reversalPatterns = [\n        new RegExp(CURR + '\\\\s+(?:has\\\\s+been|is|was)?\\\\s*(?:auto[\\\\s-]?)?(?:reversed|credited\\\\s+back)', 'i'),\n        new RegExp('(?:auto[\\\\s-]?reversal|reversal)\\\\s+(?:of\\\\s+)?(?:UPI\\\\s+(?:txn|transaction)\\\\s+(?:debited[^\\\\n]{0,60}?of\\\\s+)?)?' + CURR, 'i'),\n        new RegExp('(?:REV[\\\\-\\\\/]UPI|UPI[\\\\-\\\\/]REV)[\\\\s\\\\S]{0,140}?' + CURR, 'i'),\n        new RegExp(CURR + '[\\\\s\\\\S]{0,140}?(?:REV[\\\\-\\\\/]UPI|UPI[\\\\-\\\\/]REV)', 'i'),\n        new RegExp('(?:failed\\\\s+UPI|UPI\\\\s+reversal|transaction\\\\s+reversal)[\\\\s\\\\S]{0,160}?' + CURR + '[\\\\s\\\\S]{0,80}?credited', 'i'),\n        new RegExp(CURR + '[\\\\s\\\\S]{0,100}?(?:credited\\\\s+(?:back\\\\s+)?to\\\\s+(?:your\\\\s+)?(?:[A-Za-z0-9 ]{0,35})?(?:account|a\\\\/c)|credited\\\\s+towards\\\\s+reversal)[\\\\s\\\\S]{0,120}?(?:reversal|failed\\\\s+(?:UPI|transaction)|unsuccessful)', 'i'),\n        new RegExp('(?:reversal|failed\\\\s+(?:UPI|transaction))[\\\\s\\\\S]{0,120}?(?:credited\\\\s+to\\\\s+(?:your\\\\s+)?(?:[A-Za-z0-9 ]{0,35})?(?:account|a\\\\/c))[\\\\s\\\\S]{0,80}?' + CURR, 'i'),\n        new RegExp(CURR + '\\\\s+(?:has\\\\s+been|is|was)?\\\\s*credited\\\\s+towards\\\\s+(?:auto[\\\\s-]?)?reversal', 'i')\n      ];\n      for (let i = 0; i < reversalPatterns.length; i++) {\n        const m = amountSafeText.match(reversalPatterns[i]);\n        if (m && m[1]) {\n          type = 'REVERSAL';\n          amount = parseAmountNumber(m[1]);\n          break;\n        }\n      }\n    }\n\n    // 3. Generic Merchant Order Refund / Return (NOT an automatic failed-UPI RBI penalty trigger)\n    if (!type) {\n      const refundPatterns = [\n        new RegExp(CURR + '\\\\s+(?:has\\\\s+been|is|was)?\\\\s*refunded', 'i'),\n        new RegExp('refund\\\\s+(?:of\\\\s+)?' + CURR, 'i'),\n        new RegExp(CURR + '[\\\\s\\\\S]{0,100}?credited\\\\s+to\\\\s+(?:your\\\\s+)?(?:[A-Za-z0-9 ]{0,35})?(?:account|a\\\\/c)[\\\\s\\\\S]{0,100}?refund', 'i'),\n        new RegExp('refund[\\\\s\\\\S]{0,100}?credited\\\\s+to\\\\s+(?:your\\\\s+)?(?:[A-Za-z0-9 ]{0,35})?(?:account|a\\\\/c)[\\\\s\\\\S]{0,80}?' + CURR, 'i')\n      ];\n      for (let i = 0; i < refundPatterns.length; i++) {\n        const m = amountSafeText.match(refundPatterns[i]);\n        if (m && m[1]) {\n          // Only promote to REVERSAL if the email also explicitly mentions failed/unsuccessful UPI\n          type = /\\b(?:failed\\s+(?:UPI|transaction)|unsuccessful\\s+UPI|auto[\\s-]?reversal)\\b/i.test(coreText)\n            ? 'REVERSAL'\n            : 'REFUND';\n          amount = parseAmountNumber(m[1]);\n          break;\n        }\n      }\n    }\n\n    // 4. Explicit failed UPI debit (MUST verify account was debited & exclude wrong PIN / low balance!)\n    if (!type) {\n      const nonDebitFailure =\n        /\\b(not\\s+debited|no\\s+amount\\s+(?:has\\s+been\\s+)?(?:debited|deducted)|account\\s+(?:was|is|has)\\s+not\\s+(?:been\\s+)?debited|insufficient\\s+(?:funds|balance)|(?:wrong|incorrect|invalid)\\s+(?:UPI\\s+)?PIN|PIN\\s+attempts?\\s+exceeded)\\b/i.test(\n          coreText\n        );\n      const looksFailed =\n        !nonDebitFailure &&\n        /\\b(UPI\\s+transaction\\s+failed|failed\\s+UPI|transaction\\s+(?:has\\s+)?failed|unsuccessful\\s+UPI|could\\s+not\\s+be\\s+completed|beneficiary\\s+(?:account\\s+)?not\\s+credited)\\b/i.test(\n          coreText\n        ) &&\n        /\\b(debited|deducted|reversal\\s+(?:is\\s+)?(?:under\\s+process|pending|initiated)|will\\s+be\\s+reversed|beneficiary\\s+(?:account\\s+)?not\\s+credited)\\b/i.test(\n          coreText\n        ) &&\n        !/\\b(successfully\\s+reversed|has\\s+been\\s+credited\\s+back|amount\\s+has\\s+been\\s+reversed|successfully\\s+credited\\s+to\\s+your\\s+account)\\b/i.test(\n          coreText\n        );\n\n      if (looksFailed) {\n        const failedAmtPatterns = [\n          new RegExp('(?:failed|unsuccessful)[^\\\\n]{0,40}?' + CURR, 'i'),\n          new RegExp(CURR + '[^\\\\n]{0,40}?(?:debited|deducted|failed|could\\\\s+not\\\\s+be\\\\s+completed)', 'i'),\n          new RegExp('(?:debited|deducted)[^\\\\n]{0,40}?' + CURR, 'i'),\n          new RegExp(CURR, 'i')\n        ];\n        for (let i = 0; i < failedAmtPatterns.length; i++) {\n          const m = amountSafeText.match(failedAmtPatterns[i]);\n          if (m && m[1]) {\n            type = 'FAILED';\n            amount = parseAmountNumber(m[1]);\n            break;\n          }\n        }\n      }\n    }\n\n    // 5. Directional DEBIT (anchored to user's account; never matches reversal wording)\n    if (!type && !isPrincipalReversal) {\n      const debitPatterns = [\n        new RegExp(\n          CURR + '\\\\s+(?:has\\\\s+been|is|was)?\\\\s*debited\\\\s+(?:via\\\\s+UPI\\\\s+)?from\\\\s+(?:your\\\\s+)?(?:[A-Za-z0-9 ]{0,45})?(?:account|a\\\\/c|ac\\\\b)',\n          'i'\n        ),\n        new RegExp(\n          '(?:your\\\\s+)?(?:[A-Za-z0-9 ]{0,45})?(?:account|a\\\\/c|ac\\\\b)\\\\s*(?:no\\\\.?|number|ending(?:\\\\s+with|\\\\s+in)?)?\\\\s*[*xX#\\\\d]{2,}\\\\s*(?:[-–—]\\\\s*)?(?:has\\\\s+been|is|was|has\\\\s+a)?\\\\s*(?:debited|debit\\\\s+by\\\\s+transfer)\\\\s*(?:on\\\\s+' +\n            DATE_TOKEN_SRC +\n            '\\\\s*)?(?:by|for|with|of)?\\\\s*' +\n            CURR,\n          'i'\n        ),\n        new RegExp('Amount\\\\s+Debited\\\\s*[:\\\\-]\\\\s*' + CURR, 'i'),\n        new RegExp('debited\\\\s+(?:from|via\\\\s+UPI\\\\s+from|by|for|with)\\\\s+(?:your\\\\s+)?(?:[A-Za-z0-9 ]{0,40})?(?:account|a\\\\/c)?[^\\\\n]{0,45}?' + CURR, 'i'),\n        new RegExp('(?:UPI\\\\s+payment\\\\s+of|Sent|Paid)\\\\s+' + CURR + '\\\\s+(?:from|via|to)', 'i'),\n        new RegExp(CURR + '\\\\s+(?:has\\\\s+been\\\\s+)?(?:sent|paid|deducted)\\\\s+(?:from|via|to)', 'i')\n      ];\n      for (let i = 0; i < debitPatterns.length; i++) {\n        const m = amountSafeText.match(debitPatterns[i]);\n        if (m && m[1]) {\n          type = 'DEBIT';\n          amount = parseAmountNumber(m[1]);\n          break;\n        }\n      }\n    }\n\n    // 6. Directional CREDIT (anchored to user's account)\n    if (!type) {\n      const creditPatterns = [\n        new RegExp(\n          CURR + '\\\\s+(?:has\\\\s+been|is|was)?\\\\s*(?:successfully\\\\s+)?credited\\\\s+(?:via\\\\s+UPI\\\\s+)?to\\\\s+(?:your\\\\s+)?(?:[A-Za-z0-9 ]{0,45})?(?:account|a\\\\/c|ac\\\\b)',\n          'i'\n        ),\n        new RegExp(\n          '(?:your\\\\s+)?(?:[A-Za-z0-9 ]{0,45})?(?:account|a\\\\/c|ac\\\\b)\\\\s*(?:no\\\\.?|number|ending(?:\\\\s+with|\\\\s+in)?)?\\\\s*[*xX#\\\\d]{2,}\\\\s*(?:[-–—]\\\\s*)?(?:has\\\\s+been|is|was)?\\\\s*(?:successfully\\\\s+)?credited\\\\s*(?:on\\\\s+' +\n            DATE_TOKEN_SRC +\n            '\\\\s*)?(?:by|for|with)?\\\\s*' +\n            CURR,\n          'i'\n        ),\n        new RegExp('Amount\\\\s+Credited\\\\s*[:\\\\-]\\\\s*' + CURR, 'i'),\n        new RegExp('Received\\\\s+' + CURR + '\\\\s+(?:in|into|from)', 'i')\n      ];\n      for (let i = 0; i < creditPatterns.length; i++) {\n        const m = amountSafeText.match(creditPatterns[i]);\n        if (m && m[1]) {\n          type = 'CREDIT';\n          amount = parseAmountNumber(m[1]);\n          break;\n        }\n      }\n    }\n\n    if (!type || !amount) return null;\n\n    const vpa = extractVpa(fullText);\n    const counterparty = extractCounterparty(fullText, vpa);\n    const accountLast4 = extractAccountLast4(fullText);\n    const utr = utrs.length ? utrs[0] : '';\n    const catInfo = classifyCategoryDetailed(vpa, counterparty, coreText);\n\n    const emailDateObj = input.date ? new Date(input.date) : new Date();\n    const emailTimestampMs = isNaN(emailDateObj.getTime()) ? Date.now() : emailDateObj.getTime();\n    const emailDateIST = toISTDateString(emailTimestampMs);\n    const bodyDateIST = parseBodyDateIST(coreText, emailDateIST, type);\n    const txnDateIST = bodyDateIST || emailDateIST;\n\n    return {\n      messageId: input.messageId || '',\n      threadId: input.threadId || '',\n      bankId: bankInfo.bankId,\n      bankName: bankInfo.bankName,\n      senderVerified: bankInfo.senderVerified,\n      senderEmail: bankInfo.senderEmail,\n      type: type, // 'DEBIT' | 'CREDIT' | 'REVERSAL' | 'REFUND' | 'FAILED' | 'COMPENSATION_CREDIT'\n      amount: amount,\n      isSub500: amount <= subThreshold,\n      accountLast4: accountLast4,\n      vpa: vpa,\n      counterparty: counterparty,\n      category: catInfo.category, // 'P2P' (T+1) | 'P2M' (T+5)\n      categoryConfidence: catInfo.confidence, // 'EXPLICIT' | 'MERCHANT_RULE' | 'INFERRED'\n      utr: utr,\n      utrs: utrs,\n      txnDateIST: txnDateIST,\n      emailDateIST: emailDateIST,\n      timestampMs: emailTimestampMs,\n      timestampIST: toISTTimestampString(emailTimestampMs),\n      subject: subject,\n      userFlaggedFailed: Boolean(input.userFlaggedFailed)\n    };\n  }\n\n  /* --------------------------------------------------------------------------\n   * RBI ₹100/Day TAT Calculator & Transaction Reconciliation Engine\n   * ------------------------------------------------------------------------*/\n\n  /**\n   * Compute RBI statutory deadline, delay calendar days, and ₹100/day penalty for a single txn.\n   * Returns null if dates are invalid or if reversalDateIST is earlier than txnDateIST.\n   */\n  function calculateRbiClaim(params) {\n    const category = params.category === 'P2M' ? 'P2M' : 'P2P';\n    const tatDays = category === 'P2M' ? 5 : 1;\n    const txnDateIST = toISTDateString(params.txnDateIST);\n    const asOfDateIST = toISTDateString(params.asOfDateIST || new Date());\n    const reversalDateIST = params.reversalDateIST ? toISTDateString(params.reversalDateIST) : null;\n    const deadlineIST = addCalendarDaysIST(txnDateIST, tatDays);\n\n    if (!txnDateIST || !deadlineIST || !asOfDateIST) {\n      return null;\n    }\n\n    if (reversalDateIST && calendarDaysBetweenIST(txnDateIST, reversalDateIST) < 0) {\n      return null;\n    }\n\n    const compareDateIST = reversalDateIST || asOfDateIST;\n    const delayDays = Math.max(0, calendarDaysBetweenIST(deadlineIST, compareDateIST));\n    const grossCompensationDue = delayDays * RBI_PENALTY_PER_DAY_INR;\n    const suoMotuAmount =\n      typeof params.suoMotuAmount === 'number' && params.suoMotuAmount > 0\n        ? Math.round(params.suoMotuAmount * 100) / 100\n        : params.suoMotuPaid\n          ? grossCompensationDue\n          : 0;\n    const netCompensationDue = Math.max(0, Math.round((grossCompensationDue - suoMotuAmount) * 100) / 100);\n    const suoMotuPaid = grossCompensationDue > 0 && netCompensationDue === 0;\n\n    let status;\n    if (reversalDateIST) {\n      if (delayDays === 0) {\n        status = 'REVERSED_ON_TIME';\n      } else if (suoMotuPaid) {\n        status = 'COMPENSATION_PAID';\n      } else if (suoMotuAmount > 0 && netCompensationDue > 0) {\n        status = 'PARTIAL_COMPENSATION_SHORTFALL';\n      } else {\n        status = 'CLAIM_DUE_LATE_REVERSAL';\n      }\n    } else {\n      if (delayDays > 0) {\n        status = suoMotuPaid\n          ? 'COMPENSATION_PAID'\n          : suoMotuAmount > 0\n            ? 'PARTIAL_COMPENSATION_SHORTFALL'\n            : 'OVERDUE_UNREVERSED';\n      } else {\n        status = 'WITHIN_TAT_WATCHING';\n      }\n    }\n\n    return {\n      txnDateIST: txnDateIST,\n      category: category,\n      tatDays: tatDays,\n      tatLabel: 'T+' + tatDays + ' calendar ' + (tatDays === 1 ? 'day' : 'days'),\n      deadlineIST: deadlineIST,\n      reversalDateIST: reversalDateIST,\n      asOfDateIST: asOfDateIST,\n      delayDays: delayDays,\n      grossCompensationDue: grossCompensationDue,\n      compensationDue: netCompensationDue,\n      suoMotuPaid: suoMotuPaid,\n      suoMotuAmount: suoMotuAmount,\n      status: status\n    };\n  }\n\n  /**\n   * Reconcile parsed UPI transactions:\n   *  1. Coalesce duplicate DEBIT + FAILED alerts sharing the same (bankId, utr, amount)\n   *  2. Promote plain CREDIT sharing exact (bankId, utr, amount) with an earlier debit into REVERSAL\n   *  3. Match REVERSAL (and explicit-failure REFUND) emails across all extracted UTRs, supporting\n   *     partial/split reversals and flagging ambiguous non-UTR fallback collisions\n   *  4. Detect possible failed-retry pairs (ignoring already reversed or already flagged pairs)\n   *  5. Match RBI suo-motu COMPENSATION_CREDIT emails (detecting underpayment shortfalls)\n   */\n  function analyzeTransactions(transactions, options) {\n    const opts = options || {};\n    const asOfDateIST = toISTDateString(opts.asOfDateIST || new Date());\n    const retryWindowMs = (typeof opts.retryWindowMinutes === 'number' ? opts.retryWindowMinutes : 5) * 60 * 1000;\n    const subThreshold =\n      typeof opts.subSmsThreshold === 'number' ? opts.subSmsThreshold : DEFAULT_SUB_SMS_THRESHOLD_INR;\n\n    const txns = (transactions || [])\n      .map(function (t, idx) {\n        const utrs = Array.isArray(t.utrs) && t.utrs.length ? t.utrs.slice() : t.utr ? [t.utr] : [];\n        return Object.assign(\n          {\n            _idx: idx,\n            utrs: utrs,\n            possibleRetry: false,\n            retryPairUtr: '',\n            matchedReversalId: '',\n            matchedDebitId: '',\n            rbiStatus: '',\n            inferredReversal: false,\n            coalescedInto: '',\n            ambiguousReversalMatch: false\n          },\n          t\n        );\n      })\n      .sort(function (a, b) {\n        return (a.timestampMs || 0) - (b.timestampMs || 0);\n      });\n\n    // 0. Coalesce DEBIT + FAILED emails sharing exact (bankId, utr, amount) into one logical FAILED debit\n    const rawDebitsAndFailed = txns.filter(function (t) {\n      return t.type === 'DEBIT' || t.type === 'FAILED';\n    });\n    const logicalByKey = new Map();\n    const debitsAndFailed = [];\n    const coalescedChildren = new Map(); // primary._idx -> [childTxns]\n\n    for (let i = 0; i < rawDebitsAndFailed.length; i++) {\n      const d = rawDebitsAndFailed[i];\n      const key = d.utr ? d.bankId + ':' + d.utr + ':' + d.amount.toFixed(2) : '';\n      if (key && logicalByKey.has(key)) {\n        const primary = logicalByKey.get(key);\n        if (d.type === 'FAILED') primary._coalescedFailed = true;\n        if (d.userFlaggedFailed) primary.userFlaggedFailed = true;\n        if (d.categoryConfidence === 'EXPLICIT' && primary.categoryConfidence !== 'EXPLICIT') {\n          primary.category = d.category;\n          primary.categoryConfidence = d.categoryConfidence;\n        }\n        d.coalescedInto = primary.messageId || primary.utr || ('txn-' + primary._idx);\n        const list = coalescedChildren.get(primary._idx) || [];\n        list.push(d);\n        coalescedChildren.set(primary._idx, list);\n      } else {\n        if (key) logicalByKey.set(key, d);\n        d._reversedAmount = 0;\n        d._reversalList = [];\n        debitsAndFailed.push(d);\n      }\n    }\n\n    // Build UTR -> logical debit lookup\n    const debitByBankUtr = new Map();\n    for (let i = 0; i < debitsAndFailed.length; i++) {\n      const d = debitsAndFailed[i];\n      const allUtrs = d.utrs && d.utrs.length ? d.utrs : d.utr ? [d.utr] : [];\n      for (let u = 0; u < allUtrs.length; u++) {\n        debitByBankUtr.set(d.bankId + ':' + allUtrs[u], d);\n      }\n    }\n\n    // Collect reversals: explicit REVERSAL, UTR-matched plain CREDIT, and REFUND only for failed debits\n    const reversals = [];\n    for (let i = 0; i < txns.length; i++) {\n      const t = txns[i];\n      if (t.type === 'REVERSAL') {\n        reversals.push(t);\n      } else if (t.type === 'CREDIT' || t.type === 'REFUND') {\n        const revUtrs = t.utrs && t.utrs.length ? t.utrs : t.utr ? [t.utr] : [];\n        let orig = null;\n        for (let u = 0; u < revUtrs.length; u++) {\n          const hit = debitByBankUtr.get(t.bankId + ':' + revUtrs[u]);\n          if (hit) {\n            orig = hit;\n            break;\n          }\n        }\n        if (\n          orig &&\n          calendarDaysBetweenIST(orig.txnDateIST, t.txnDateIST) >= 0 &&\n          t.amount <= orig.amount + 0.01\n        ) {\n          // Generic REFUND only triggers reversal tracking if the debit was explicitly FAILED / userFlaggedFailed;\n          // plain CREDIT with exact same 12-digit UTR + full amount is promoted as a bank auto-reversal.\n          const isExplicitFailure = orig.type === 'FAILED' || orig._coalescedFailed || orig.userFlaggedFailed;\n          if (\n            (t.type === 'CREDIT' && Math.abs(orig.amount - t.amount) < 0.005) ||\n            (t.type === 'REFUND' && isExplicitFailure)\n          ) {\n            t.inferredReversal = true;\n            reversals.push(t);\n          }\n        }\n      }\n    }\n\n    const compCredits = txns.filter(function (t) {\n      return t.type === 'COMPENSATION_CREDIT';\n    });\n\n    // 1. Match REVERSAL emails to logical DEBIT / FAILED transactions (with partial/split support)\n    for (let i = 0; i < reversals.length; i++) {\n      const rev = reversals[i];\n      let match = null;\n      const revUtrs = rev.utrs && rev.utrs.length ? rev.utrs : rev.utr ? [rev.utr] : [];\n\n      // 1a. Exact (bankId, UTR) match checking remaining unreversed amount\n      for (let u = 0; u < revUtrs.length && !match; u++) {\n        const candidate = debitByBankUtr.get(rev.bankId + ':' + revUtrs[u]);\n        if (\n          candidate &&\n          candidate._reversedAmount < candidate.amount - 0.01 &&\n          calendarDaysBetweenIST(candidate.txnDateIST, rev.txnDateIST) >= 0\n        ) {\n          match = candidate;\n        }\n      }\n\n      // 1b. Non-UTR fallback (only for explicit REVERSAL; guards against daily-repeat collisions)\n      if (!match && !rev.inferredReversal) {\n        const candidates = [];\n        for (let j = 0; j < debitsAndFailed.length; j++) {\n          const d = debitsAndFailed[j];\n          if (d._reversedAmount >= d.amount - 0.01) continue;\n          if (d.bankId !== rev.bankId) continue;\n          const remaining = d.amount - d._reversedAmount;\n          if (rev.amount > remaining + 0.01) continue;\n          const exactAmount = Math.abs(remaining - rev.amount) <= 0.01;\n          if (!exactAmount && !(d.type === 'FAILED' || d._coalescedFailed || d.userFlaggedFailed)) continue;\n          if (d.accountLast4 && rev.accountLast4 && d.accountLast4 !== rev.accountLast4) continue;\n          const daysGap = calendarDaysBetweenIST(d.txnDateIST, rev.txnDateIST);\n          if (daysGap < 0 || daysGap > 30) continue;\n\n          let score = 100 - daysGap;\n          const isExplicitFail = d.type === 'FAILED' || d._coalescedFailed || d.userFlaggedFailed;\n          const sameVpa = Boolean(d.vpa && rev.vpa && d.vpa === rev.vpa);\n          if (isExplicitFail) score += 80;\n          if (sameVpa) score += 50;\n          if (exactAmount) score += 20;\n          candidates.push({ debit: d, score: score, isExplicitFail: isExplicitFail, sameVpa: sameVpa });\n        }\n\n        if (candidates.length === 1) {\n          match = candidates[0].debit;\n        } else if (candidates.length > 1) {\n          candidates.sort(function (a, b) {\n            return b.score - a.score;\n          });\n          // Only auto-match across multiple same-amount debits if the top candidate is clearly\n          // disambiguated by explicit failure status or matching VPA; otherwise mark ambiguous.\n          const top = candidates[0];\n          const second = candidates[1];\n          if ((top.isExplicitFail && !second.isExplicitFail) || (top.sameVpa && !second.sameVpa)) {\n            match = top.debit;\n          } else {\n            rev.ambiguousReversalMatch = true;\n          }\n        }\n      }\n\n      if (match) {\n        match._reversedAmount = Math.round((match._reversedAmount + rev.amount) * 100) / 100;\n        match._reversalList.push(rev);\n        match.matchedReversalId = rev.messageId || rev.utr || ('rev-' + rev._idx);\n        rev.matchedDebitId = match.messageId || match.utr || ('deb-' + match._idx);\n      }\n    }\n\n    // 2. Detect duplicate-debit failed-retry suspects (same bank, amount, party within 5m, diff UTR)\n    for (let i = 0; i < debitsAndFailed.length; i++) {\n      const first = debitsAndFailed[i];\n      if (first.type !== 'DEBIT' || first._coalescedFailed || first.userFlaggedFailed) continue;\n      if (first._reversalList.length > 0) continue;\n\n      for (let j = i + 1; j < debitsAndFailed.length; j++) {\n        const second = debitsAndFailed[j];\n        if (second.type !== 'DEBIT' || second._coalescedFailed) continue;\n        if (second._reversalList.length > 0) continue;\n        const dt = (second.timestampMs || 0) - (first.timestampMs || 0);\n        if (dt > retryWindowMs) break;\n        if (dt < 0) continue;\n\n        const sameBank = first.bankId === second.bankId;\n        const sameAmount = Math.abs(first.amount - second.amount) < 0.005;\n        const sameParty =\n          (first.vpa && second.vpa && first.vpa === second.vpa) ||\n          (!first.vpa && !second.vpa && first.counterparty && first.counterparty === second.counterparty);\n        const distinctTxn =\n          (first.utr && second.utr && first.utr !== second.utr) ||\n          (!first.utr && first.messageId !== second.messageId);\n\n        if (sameBank && sameAmount && sameParty && distinctTxn) {\n          first.possibleRetry = true;\n          first.retryPairUtr = second.utr || second.messageId || 'retry';\n          break;\n        }\n      }\n    }\n\n    // 3. Build RBI claims list (reversed txns + explicit/coalesced FAILED + userFlaggedFailed)\n    const usedCompIdx = new Set();\n    const claims = [];\n\n    for (let i = 0; i < debitsAndFailed.length; i++) {\n      const d = debitsAndFailed[i];\n      const revList = d._reversalList || [];\n      const isFullyReversed = revList.length > 0 && d._reversedAmount >= d.amount - 0.01;\n      const isPartialReversal = revList.length > 0 && !isFullyReversed;\n      const shouldTrack = Boolean(\n        revList.length > 0 || d.type === 'FAILED' || d._coalescedFailed || d.userFlaggedFailed\n      );\n      if (!shouldTrack) continue;\n\n      let finalReversalDate = null;\n      let latestRev = null;\n      if (revList.length > 0) {\n        const sortedRevs = revList.slice().sort(function (a, b) {\n          return calendarDaysBetweenIST(a.txnDateIST, b.txnDateIST);\n        });\n        latestRev = sortedRevs[sortedRevs.length - 1];\n        if (isFullyReversed) {\n          finalReversalDate = latestRev.txnDateIST;\n        }\n      }\n\n      const baseCalc = calculateRbiClaim({\n        txnDateIST: d.txnDateIST,\n        category: d.category,\n        reversalDateIST: finalReversalDate,\n        asOfDateIST: asOfDateIST,\n        suoMotuAmount: 0\n      });\n      if (!baseCalc) continue;\n\n      // Match suo-motu compensation credits (supports detecting partial underpayments!)\n      let suoMotuAmount = 0;\n      if (baseCalc.grossCompensationDue > 0) {\n        for (let k = 0; k < compCredits.length; k++) {\n          const c = compCredits[k];\n          if (usedCompIdx.has(c._idx)) continue;\n          if (c.bankId !== d.bankId) continue;\n          const afterDeadline = calendarDaysBetweenIST(baseCalc.deadlineIST, c.txnDateIST) >= 0;\n          if (!afterDeadline) continue;\n\n          const cUtrs = c.utrs && c.utrs.length ? c.utrs : c.utr ? [c.utr] : [];\n          const sameUtr = Boolean(d.utr && cUtrs.indexOf(d.utr) !== -1);\n          const sameExactPenalty = !cUtrs.length && Math.abs(c.amount - baseCalc.grossCompensationDue) < 0.01;\n          if (sameUtr || sameExactPenalty) {\n            suoMotuAmount = Math.round((suoMotuAmount + c.amount) * 100) / 100;\n            usedCompIdx.add(c._idx);\n          }\n        }\n      }\n\n      const finalCalc = calculateRbiClaim({\n        txnDateIST: d.txnDateIST,\n        category: d.category,\n        reversalDateIST: finalReversalDate,\n        asOfDateIST: asOfDateIST,\n        suoMotuAmount: suoMotuAmount\n      });\n\n      d.rbiStatus = finalCalc.status;\n      const children = coalescedChildren.get(d._idx) || [];\n      for (let ch = 0; ch < children.length; ch++) {\n        children[ch].rbiStatus = finalCalc.status;\n      }\n\n      const needsCategoryReview =\n        d.category === 'P2P' &&\n        d.categoryConfidence === 'INFERRED' &&\n        finalCalc.delayDays > 0 &&\n        finalCalc.delayDays <= 4;\n\n      claims.push({\n        claimKey: (d.utr || d.messageId || ('txn-' + d._idx)) + ':' + d.txnDateIST,\n        messageId: d.messageId,\n        bankId: d.bankId,\n        bankName: d.bankName,\n        accountLast4: d.accountLast4,\n        amount: d.amount,\n        reversedAmount: d._reversedAmount,\n        partialReversal: isPartialReversal,\n        counterparty: d.counterparty,\n        vpa: d.vpa,\n        utr: d.utr,\n        txnDateIST: finalCalc.txnDateIST,\n        category: finalCalc.category,\n        categoryConfidence: d.categoryConfidence || 'EXPLICIT',\n        needsCategoryReview: needsCategoryReview,\n        tatDays: finalCalc.tatDays,\n        tatLabel: finalCalc.tatLabel,\n        deadlineIST: finalCalc.deadlineIST,\n        reversalDateIST: finalCalc.reversalDateIST,\n        reversalMessageId: latestRev ? latestRev.messageId : '',\n        asOfDateIST: finalCalc.asOfDateIST,\n        delayDays: finalCalc.delayDays,\n        grossCompensationDue: finalCalc.grossCompensationDue,\n        compensationDue: finalCalc.compensationDue,\n        suoMotuPaid: finalCalc.suoMotuPaid,\n        suoMotuAmount: finalCalc.suoMotuAmount,\n        status: finalCalc.status,\n        source:\n          (isPartialReversal\n            ? 'Partial reversal (' + formatINR(d._reversedAmount) + ' of ' + formatINR(d.amount) + ')'\n            : latestRev\n              ? latestRev.inferredReversal\n                ? 'UTR-matched reversal credit'\n                : 'Auto-matched reversal'\n              : d.type === 'FAILED' || d._coalescedFailed\n                ? 'Bank failed-UPI alert'\n                : 'User flagged failed') +\n          (needsCategoryReview ? ' · Verify P2P vs P2M' : '')\n      });\n    }\n\n    // 4. Compute concise rollup stats\n    let totalDebitsAmount = 0;\n    let totalDebitsCount = 0;\n    let sub500DebitsAmount = 0;\n    let sub500DebitsCount = 0;\n    let todaySub500Amount = 0;\n    let todaySub500Count = 0;\n    let retrySuspectCount = 0;\n\n    for (let i = 0; i < txns.length; i++) {\n      const t = txns[i];\n      if (t.type === 'DEBIT' && !t.coalescedInto) {\n        totalDebitsCount++;\n        totalDebitsAmount += t.amount;\n        if (t.amount <= subThreshold) {\n          sub500DebitsCount++;\n          sub500DebitsAmount += t.amount;\n          if (t.txnDateIST === asOfDateIST) {\n            todaySub500Count++;\n            todaySub500Amount += t.amount;\n          }\n        }\n        if (t.possibleRetry && !t.userFlaggedFailed) retrySuspectCount++;\n      }\n    }\n\n    const actionableClaims = claims.filter(function (c) {\n      return (\n        c.status === 'CLAIM_DUE_LATE_REVERSAL' ||\n        c.status === 'OVERDUE_UNREVERSED' ||\n        c.status === 'PARTIAL_COMPENSATION_SHORTFALL'\n      );\n    });\n    const totalCompensationOwed = actionableClaims.reduce(function (sum, c) {\n      return sum + c.compensationDue;\n    }, 0);\n\n    return {\n      asOfDateIST: asOfDateIST,\n      transactions: txns,\n      claims: claims,\n      actionableClaims: actionableClaims,\n      summary: {\n        totalTransactions: txns.length,\n        totalDebitsCount: totalDebitsCount,\n        totalDebitsAmount: Math.round(totalDebitsAmount * 100) / 100,\n        sub500DebitsCount: sub500DebitsCount,\n        sub500DebitsAmount: Math.round(sub500DebitsAmount * 100) / 100,\n        todaySub500Count: todaySub500Count,\n        todaySub500Amount: Math.round(todaySub500Amount * 100) / 100,\n        retrySuspectCount: retrySuspectCount,\n        pendingReversalsCount: claims.filter(function (c) {\n          return c.status === 'OVERDUE_UNREVERSED' || c.status === 'WITHIN_TAT_WATCHING';\n        }).length,\n        actionableClaimsCount: actionableClaims.length,\n        totalCompensationOwed: Math.round(totalCompensationOwed * 100) / 100\n      }\n    };\n  }\n\n  /* --------------------------------------------------------------------------\n   * Formal RBI ₹100/Day Escalation Draft Generator\n   * ------------------------------------------------------------------------*/\n\n  function formatINR(amount) {\n    const num = Number(amount) || 0;\n    const sign = num < 0 ? '-' : '';\n    const abs = Math.abs(num);\n    const parts = abs.toFixed(abs % 1 === 0 ? 0 : 2).split('.');\n    let intPart = parts[0];\n    if (intPart.length > 3) {\n      const last3 = intPart.slice(-3);\n      const rest = intPart.slice(0, -3).replace(/\\B(?=(\\d{2})+(?!\\d))/g, ',');\n      intPart = rest + ',' + last3;\n    }\n    return sign + '₹' + intPart + (parts[1] ? '.' + parts[1] : '');\n  }\n\n  function buildRbiClaimDraft(claim, userMeta) {\n    const meta = userMeta || {};\n    const bank = BANKS[claim.bankId] || BANKS.OTHER;\n    const customerName = meta.customerName || '[Your Full Name]';\n    const registeredMobile = meta.registeredMobile || '[Your Registered Mobile Number]';\n    const priorTicketId = meta.priorTicketId || '[Optional: Level-1 Bank Ticket / SR Number]';\n    const isUnreversed = !claim.reversalDateIST;\n    const isShortfall = claim.status === 'PARTIAL_COMPENSATION_SHORTFALL';\n\n    const subject =\n      'RBI TAT Compensation Claim (' +\n      formatINR(claim.compensationDue) +\n      (isShortfall ? ' Shortfall' : '') +\n      ') — ' +\n      (isUnreversed ? 'Unreversed' : 'Delayed') +\n      ' Failed UPI Transaction | UTR ' +\n      (claim.utr || 'Pending');\n\n    const beneficiaryDisplay =\n      claim.counterparty && claim.vpa && claim.counterparty.toLowerCase() !== claim.vpa.toLowerCase()\n        ? claim.counterparty + ' (' + claim.vpa + ')'\n        : claim.counterparty || claim.vpa || 'N/A';\n\n    const lines = [\n      'Dear ' + bank.name + ' Grievance Redressal / Nodal Officer Team,',\n      '',\n      isShortfall\n        ? 'I am writing regarding a shortfall in the Reserve Bank of India (RBI) Turn Around Time (TAT) compensation credited for a failed UPI transaction from my account.'\n        : isUnreversed\n          ? 'I am writing regarding a failed UPI transaction from my account that has not yet been auto-reversed within the Reserve Bank of India (RBI) mandated Turn Around Time (TAT).'\n          : 'I am writing regarding a failed UPI transaction from my account whose auto-reversal was delayed beyond the Reserve Bank of India (RBI) mandated Turn Around Time (TAT), without the mandatory suo motu (automatic) compensation credit.',\n      '',\n      'Transaction & SLA Breach Details:',\n      '- Bank: ' + bank.name,\n      '- Account Ending: ' + (claim.accountLast4 ? 'XX' + claim.accountLast4 : '[Last 4 digits]'),\n      '- Transaction Date (T): ' + claim.txnDateIST + ' (IST)',\n      '- Transaction Amount: ' + formatINR(claim.amount),\n      '- UPI Reference / UTR / RRN: ' + (claim.utr || '[Enter your 12-digit UPI Ref / UTR from GPay/PhonePe/bank email]'),\n      '- Beneficiary / UPI ID (VPA): ' + beneficiaryDisplay,\n      '- Transaction Category: ' + (claim.category === 'P2M' ? 'UPI Merchant / PoS (P2M)' : 'UPI Person-to-Person (P2P)'),\n      '- Applicable RBI TAT Deadline: ' + claim.deadlineIST + ' (' + claim.tatLabel + ')',\n      '- Actual Reversal Date: ' + (claim.reversalDateIST || 'NOT YET REVERSED (as of ' + claim.asOfDateIST + ')'),\n      '- Calendar Days Delayed Past TAT: ' + claim.delayDays + ' ' + (claim.delayDays === 1 ? 'day' : 'days'),\n      '- Statutory RBI Compensation Due (@ ₹100/calendar day): ' +\n        formatINR(claim.compensationDue) +\n        (isShortfall\n          ? ' (balance shortfall after ' + formatINR(claim.suoMotuAmount) + ' already credited against ' + formatINR(claim.grossCompensationDue) + ' owed)'\n          : ''),\n      '- Prior Complaint / SR Reference (if any): ' + priorTicketId,\n      '',\n      'Regulatory Basis:',\n      'Under the Reserve Bank of India (Digital Payments – Customer Protection) Directions, 2026 (Notification No. RBI/DPSS/2026-27/484 dated December 24, 2026), superseding and consolidating Circular DPSS.CO.PD No.629/02.01.014/2019-20, failed ' +\n        (claim.category === 'P2M' ? 'UPI merchant (P2M)' : 'UPI person-to-person (P2P)') +\n        ' transactions must be auto-reversed within ' +\n        claim.tatLabel +\n        '. Any delay beyond the stipulated TAT attracts mandatory suo motu compensation of ₹100 per calendar day of delay, credited directly to the customer without requiring a manual claim.',\n      '',\n      'Action Requested:',\n      isUnreversed\n        ? '1. Immediately reverse the debited principal amount of ' + formatINR(claim.amount) + ' to my account.'\n        : '1. Confirm receipt of this grievance and verify the delayed reversal date (' + claim.reversalDateIST + ').',\n      '2. Credit the statutory RBI TAT delay compensation of ' +\n        formatINR(claim.compensationDue) +\n        (isUnreversed ? ' (plus ₹100 for each additional calendar day until final reversal)' : '') +\n        ' to my account ending ' +\n        (claim.accountLast4 ? 'XX' + claim.accountLast4 : '[Last 4 digits]') +\n        '.',\n      '3. Share the formal complaint/service request tracking number for this ticket.',\n      '',\n      'Please treat this as a formal grievance. If this matter is not resolved satisfactorily within 30 days, I will escalate it with the UTR and email audit trail to the Reserve Bank – Integrated Ombudsman Scheme via https://cms.rbi.org.in/.',\n      '',\n      'Regards,',\n      customerName,\n      'Registered Mobile: ' + registeredMobile,\n      '',\n      '---',\n      'Note before sending (delete this note): ' +\n        (claim.needsCategoryReview\n          ? 'VERIFY CATEGORY FIRST: This payment was inferred as Person-to-Person (T+1 day). If you paid a local shop or merchant (P2M), RBI allows T+5 days before ₹100/day applies — change Category to P2M in your Sheet if it was a merchant. '\n          : '') +\n        bank.escalationNote\n    ];\n\n    return {\n      to: bank.grievanceEmail,\n      portalUrl: bank.grievancePortal,\n      subject: subject,\n      body: lines.join('\\n')\n    };\n  }\n\n  /**\n   * Locally scrub PII (12-digit UTRs, account digits, UPI IDs, amounts, personal emails/phones)\n   * from a bank alert sample so a user can safely share broken templates in a GitHub Issue.\n   */\n  function redactSampleEmail(rawText) {\n    return String(rawText || '')\n      .replace(/\\b\\d{12}\\b/g, 'XXXXXXXXXXXX')\n      .replace(/\\b(\\+?91[\\s-]?)?[6-9]\\d{9}\\b/g, '98XXXXXXXX')\n      .replace(/(\\*{2}|X{2,}|ending\\s+(?:with\\s+|in\\s+)?|A\\/c\\s*(?:No\\.?|Number)?\\s*[:\\-]?\\s*[*xX#]*)(\\d{3,4})\\b/gi, '$11234')\n      .replace(/\\b([a-zA-Z0-9._-]{2,})@([a-zA-Z0-9.-]+)\\b/g, function (m, user, dom) {\n        if (NON_VPA_EMAIL_DOMAINS.has(dom.toLowerCase()) || /bank/i.test(dom)) {\n          return m;\n        }\n        return 'user@' + dom;\n      })\n      .replace(/(Rs\\.?|INR|₹)\\s*[\\d,]+(?:\\.\\d{1,2})?/gi, '$1 100.00');\n  }\n\n  return {\n    VERSION: VERSION,\n    BANKS: BANKS,\n    SUPPORTED_BANK_IDS: SUPPORTED_BANK_IDS,\n    sanitizeSheetText: sanitizeSheetText,\n    unsanitizeSheetText: unsanitizeSheetText,\n    toISTDateString: toISTDateString,\n    toISTTimestampString: toISTTimestampString,\n    addCalendarDaysIST: addCalendarDaysIST,\n    calendarDaysBetweenIST: calendarDaysBetweenIST,\n    extractEmailAddress: extractEmailAddress,\n    detectBank: detectBank,\n    buildGmailSearchQuery: buildGmailSearchQuery,\n    parseUpiEmail: parseUpiEmail,\n    calculateRbiClaim: calculateRbiClaim,\n    analyzeTransactions: analyzeTransactions,\n    buildRbiClaimDraft: buildRbiClaimDraft,\n    formatINR: formatINR,\n    redactSampleEmail: redactSampleEmail\n  };\n})();\n";

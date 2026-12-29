@@ -5,20 +5,20 @@
   --surface-subtle: #F6F5F1;
   --surface-hover: #ECEAE3;
   --hairline: rgba(28, 25, 23, 0.085);
-  --hairline-strong: rgba(28, 25, 23, 0.16);
-  --hairline-focus: rgba(28, 25, 23, 0.45);
+  --hairline-strong: rgba(28, 25, 23, 0.18);
+  --hairline-focus: rgba(28, 25, 23, 0.5);
 
-  /* Softened Ink Ramp — Never Pure #000000 */
+  /* Softened Ink Ramp — Never Pure #000000, all >= 4.8:1 WCAG AA on #FCFBF9 */
   --ink: #22201E;
-  --ink-secondary: #625E58;
-  --ink-muted: #938E86;
+  --ink-secondary: #59554F;
+  --ink-muted: #6D6860;
 
   /* Single Quiet Action Ink & Desaturated Semantic Tones (<3% pixel footprint) */
   --action: #262320;
   --action-hover: #3A3632;
   --sage: #2D6A4F;
   --sage-soft: #EEF5F0;
-  --sage-border: rgba(45, 106, 79, 0.22);
+  --sage-border: rgba(45, 106, 79, 0.24);
   --clay: #9A4236;
   --clay-soft: #FAF1EF;
 
@@ -37,7 +37,7 @@ html, body {
   min-height: 100%;
   background: var(--canvas);
   color: var(--ink);
-  font-family: 'DM Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   font-size: 15px;
   font-weight: 400;
   line-height: 1.6;
@@ -49,6 +49,18 @@ html, body {
   display: none !important;
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 code, .mono {
   font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   font-variant-numeric: tabular-nums;
@@ -57,6 +69,11 @@ code, .mono {
 a {
   color: var(--ink);
   text-decoration: none;
+}
+
+.inline-link {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 button, input, select, textarea {
@@ -281,7 +298,7 @@ body.gate-locked #appShell {
 .intro-kicker {
   font-size: 12px;
   font-weight: 500;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   color: var(--ink-muted);
   margin: 0 0 8px;
 }
@@ -303,7 +320,16 @@ body.gate-locked #appShell {
   margin: 0;
   font-size: 14.5px;
   color: var(--ink-secondary);
-  max-width: 540px;
+  max-width: 560px;
+}
+
+.mobile-notice {
+  margin-bottom: 18px;
+  padding: 18px 20px;
+  background: var(--surface);
+  border: 1px solid var(--hairline-strong);
+  border-radius: 14px;
+  box-shadow: var(--shadow-whisper);
 }
 
 /* ==========================================================================
@@ -360,32 +386,54 @@ body.gate-locked #appShell {
 .step-dots {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
 }
 
+/* Accessible 28px tall touch target wrapping a clean 4px bar */
 .step-dot {
   appearance: none;
   border: none;
-  padding: 0;
+  background: transparent;
+  padding: 12px 3px;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.step-dot::after {
+  content: '';
+  display: block;
   width: 20px;
   height: 4px;
   border-radius: 999px;
-  background: rgba(28, 25, 23, 0.1);
-  cursor: pointer;
+  background: rgba(28, 25, 23, 0.14);
   transition: background 180ms ease, width 180ms ease;
 }
 
-.step-dot:hover {
-  background: rgba(28, 25, 23, 0.25);
+.step-dot:hover::after {
+  background: rgba(28, 25, 23, 0.3);
 }
 
 .step-dot.is-current {
+  width: 34px;
+}
+
+.step-dot.is-current::after {
   width: 28px;
   background: var(--action);
 }
 
-.step-dot.is-visited {
-  background: rgba(28, 25, 23, 0.32);
+.step-dot.is-visited::after {
+  background: rgba(28, 25, 23, 0.36);
+}
+
+.step-dot:focus-visible {
+  outline: 2px solid var(--hairline-focus);
+  outline-offset: 1px;
+  border-radius: 6px;
 }
 
 .step-panel {
@@ -403,7 +451,7 @@ body.gate-locked #appShell {
 }
 
 .prompt-text {
-  margin: 0 0 18px;
+  margin: 0 0 16px;
   font-size: clamp(20px, 3.4vw, 24px);
   font-weight: 400;
   letter-spacing: -0.02em;
@@ -417,7 +465,7 @@ body.gate-locked #appShell {
 }
 
 .calm-copy {
-  margin: 0 0 16px;
+  margin: 0 0 14px;
   font-size: 14px;
   color: var(--ink-secondary);
 }
@@ -426,6 +474,18 @@ body.gate-locked #appShell {
   margin: 12px 0 0;
   font-size: 12.5px;
   color: var(--ink-muted);
+}
+
+.micro-note.no-top {
+  margin-top: 0;
+}
+
+.top-gap {
+  margin-top: 14px;
+}
+
+.bottom-gap {
+  margin-bottom: 12px;
 }
 
 /* ==========================================================================
@@ -456,6 +516,17 @@ body.gate-locked #appShell {
 
 .pill-btn:active {
   transform: translateY(1px);
+}
+
+.pill-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.pill-small {
+  padding: 7px 13px;
+  font-size: 12.5px;
 }
 
 .pill-primary {
@@ -494,15 +565,16 @@ body.gate-locked #appShell {
   color: var(--ink);
 }
 
-/* Bank Selection Chips (Quiet Tonal Shift) */
+/* Bank Selection Chips (Quiet Tonal Shift + Visible Keyboard Focus) */
 .bank-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 
 .bank-chip {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -523,6 +595,11 @@ body.gate-locked #appShell {
   color: var(--ink);
 }
 
+.bank-chip:focus-within {
+  outline: 2px solid var(--hairline-focus);
+  outline-offset: 2px;
+}
+
 .bank-chip:has(input:checked) {
   background: var(--surface);
   border-color: var(--ink);
@@ -535,7 +612,6 @@ body.gate-locked #appShell {
   opacity: 0;
   width: 1px;
   height: 1px;
-  pointer-events: none;
 }
 
 .chip-check {
@@ -571,12 +647,22 @@ body.gate-locked #appShell {
 .row-inline {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
+.input-with-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.input-with-action .soft-input {
+  flex: 1;
+}
+
 /* ==========================================================================
- * MONOCHROME ARCHITECTURAL SCHEMATICS (ZERO HARSH COLORED BOXES!)
+ * MONOCHROME ARCHITECTURAL SCHEMATICS
  * ========================================================================*/
 .schematic {
   margin: 16px 0;
@@ -629,19 +715,13 @@ body.gate-locked #appShell {
 }
 
 .sheet-dd {
-  margin: 0 14px 14px 156px;
+  margin: 0 14px 14px auto;
   max-width: 210px;
   background: var(--surface);
   border: 1px solid var(--hairline-strong);
   border-radius: 10px;
   padding: 5px;
   box-shadow: 0 8px 20px rgba(28, 25, 23, 0.06);
-}
-
-@media (max-width: 520px) {
-  .sheet-dd {
-    margin-left: 14px;
-  }
 }
 
 .sheet-dd-row {
@@ -676,7 +756,7 @@ body.gate-locked #appShell {
 .editor-strike {
   text-decoration: line-through;
   text-decoration-color: rgba(154, 66, 54, 0.55);
-  color: rgba(28, 25, 23, 0.36);
+  color: rgba(28, 25, 23, 0.42);
 }
 
 .keycap-row {
@@ -753,13 +833,19 @@ body.gate-locked #appShell {
   place-items: center;
 }
 
-/* Quiet Permission Inset (No Loud Yellow Box) */
+/* Quiet Permission Inset */
 .permission-note {
   margin-top: 16px;
   padding: 16px 18px;
   background: var(--surface-subtle);
   border: 1px solid var(--hairline);
   border-radius: 12px;
+}
+
+.permission-note.compact-note {
+  margin-top: 0;
+  margin-bottom: 14px;
+  padding: 12px 14px;
 }
 
 .permission-title {
@@ -777,7 +863,7 @@ body.gate-locked #appShell {
 }
 
 .permission-list li {
-  margin-bottom: 5px;
+  margin-bottom: 6px;
 }
 
 .permission-list li:last-child {
@@ -790,12 +876,17 @@ body.gate-locked #appShell {
 }
 
 /* ==========================================================================
- * COLLAPSIBLE DRAWERS & FORM INPUTS
+ * COLLAPSIBLE DRAWERS (WITH CLEAR ROTATING CHEVRON AFFORDANCE)
  * ========================================================================*/
 details.quiet-drawer {
   margin-top: 14px;
   border-top: 1px solid var(--hairline);
   padding-top: 12px;
+}
+
+details.quiet-drawer.sub-drawer {
+  margin-top: 8px;
+  margin-bottom: 12px;
 }
 
 details.quiet-drawer summary {
@@ -806,11 +897,24 @@ details.quiet-drawer summary {
   list-style: none;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
+  padding: 2px 0;
 }
 
 details.quiet-drawer summary::-webkit-details-marker {
   display: none;
+}
+
+details.quiet-drawer summary::before {
+  content: '▸';
+  display: inline-block;
+  font-size: 11px;
+  color: var(--ink-muted);
+  transition: transform 150ms ease;
+}
+
+details.quiet-drawer[open] > summary::before {
+  transform: rotate(90deg);
 }
 
 details.quiet-drawer summary:hover {
@@ -896,7 +1000,7 @@ details.quiet-drawer summary:hover {
   font-weight: 400;
   line-height: 1.85;
   color: var(--ink-secondary);
-  margin-bottom: 22px;
+  margin-bottom: 16px;
 }
 
 .inline-slot {
@@ -922,8 +1026,9 @@ select.inline-slot {
   align-items: center;
   appearance: none;
   -webkit-appearance: none;
+  -moz-appearance: none;
   padding: 0 20px 2px 2px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23625E58' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2359554F' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 2px center;
   background-size: 13px 13px;
@@ -949,13 +1054,19 @@ select.inline-slot::picker-icon {
   padding-bottom: 2px;
 }
 
-.inline-utr {
-  width: 168px;
-  font-family: 'IBM Plex Mono', monospace;
-  font-size: 15px;
+.calc-extras {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.inline-utr-field {
+  margin-bottom: 0;
 }
 
 .claim-readout {
+  margin-top: 12px;
   padding: 18px 20px;
   background: var(--surface-subtle);
   border: 1px solid var(--hairline);

@@ -26,6 +26,8 @@ jobs:
         run: node scripts/build.mjs
       - name: Run Tests Before Deploy
         run: node --test tests/*.test.mjs
+      - name: Verify Built Artifacts Are Up To Date
+        run: git diff --exit-code dist/Code.gs web/upi-watch-bundle.js web/index.html
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload web/ Artifact

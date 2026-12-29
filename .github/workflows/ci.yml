@@ -1,8 +1,6 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
 
 jobs:
@@ -18,4 +16,4 @@ jobs:
       - name: Run Unit & Apps Script VM Tests
         run: node --test tests/*.test.mjs
       - name: Verify Built Artifacts Are Up To Date
-        run: git diff --exit-code dist/Code.gs web/upi-watch-bundle.js
+        run: git diff --exit-code dist/Code.gs web/upi-watch-bundle.js web/index.html
