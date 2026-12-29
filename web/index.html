@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UPI Watch — Sub-₹500 Gmail Tracker &amp; RBI ₹100/Day Claim Script</title>
+  <meta name="description" content="HDFC & ICICI stop UPI SMS under ₹500, but bank emails stay mandatory and RBI mandates ₹100/day for delayed failed-UPI reversals. Free self-hosted Gmail Apps Script + offline calculator." />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="UPI Watch — Sub-₹500 Gmail Tracker & RBI ₹100/Day Claim Script" />
+  <meta property="og:description" content="SMS stopped under ₹500. Bank emails didn't. Free 90-second Gmail script to catch every sub-₹500 UPI debit and auto-draft ₹100/day RBI claims (RBI/DPSS/2026-27/484)." />
+  <meta property="og:image" content="./og-card.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:creator" content="@flick__23" />
+  <meta name="twitter:title" content="UPI Watch — Sub-₹500 Gmail Tracker & RBI ₹100/Day Script" />
+  <meta name="twitter:description" content="100% self-hosted Gmail script for HDFC/ICICI/SBI/Axis/Kotak UPI emails + RBI ₹100/day delayed failed-UPI claims." />
+  <meta name="twitter:image" content="./og-card.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">₹</span>
+        <span>UPI Watch</span>
+      </div>
+      <div class="badges">
+        <span class="pill pill-crimson" id="hdfcCountdownPill"><span class="dot"></span> HDFC &le;₹500 SMS cutoff: Jan 1, 2027</span>
+        <span class="pill pill-emerald"><span class="dot"></span> 100% Local · Zero Servers</span>
+        <span class="pill">RBI/DPSS/2026-27/484</span>
+      </div>
+    </header>
+
+    <section class="hero">
+      <div>
+        <h1>SMS stopped under ₹500.<br /><em>Bank emails didn’t.</em></h1>
+        <p class="hero-sub">
+          A tiny open-source Google Apps Script that runs inside your own Gmail to catch every sub-₹500 UPI debit across 8 Indian banks and auto-draft <strong>₹100/day RBI compensation claims</strong> whenever a failed UPI reversal breaches T+1 or T+5.
+        </p>
+      </div>
+      <div class="hero-facts">
+        <div class="hero-facts-title">Live Policy Rules Baked In</div>
+        <div class="fact-row">
+          <span class="fact-key">HDFC &amp; ICICI SMS cutoff</span>
+          <span class="fact-val">&le; ₹500 (Jan 1 &amp; Jan 7)</span>
+        </div>
+        <div class="fact-row">
+          <span class="fact-key">Bank email alerts</span>
+          <span class="fact-val">Mandatory for ₹1+</span>
+        </div>
+        <div class="fact-row">
+          <span class="fact-key">Failed UPI reversal SLA</span>
+          <span class="fact-val">P2P T+1d · P2M T+5d</span>
+        </div>
+        <div class="fact-row">
+          <span class="fact-key">Delay penalty (suo motu)</span>
+          <span class="fact-val fact-val-crimson">₹100 / calendar day</span>
+        </div>
+      </div>
+    </section>
+
+    <nav class="tabs" role="tablist" aria-label="UPI Watch Workspace">
+      <button class="tab-btn active" data-tab="simulator" role="tab" aria-selected="true" aria-controls="tab-simulator">1. Live Inbox Simulator</button>
+      <button class="tab-btn" data-tab="calculator" role="tab" aria-selected="false" aria-controls="tab-calculator">2. RBI ₹100/Day Calculator</button>
+      <button class="tab-btn" data-tab="install" role="tab" aria-selected="false" aria-controls="tab-install">3. 90-Sec Gmail Install (Code.gs)</button>
+    </nav>
+
+    <!-- TAB 1: LIVE SIMULATOR & EMAIL PARSER -->
+    <section id="tab-simulator" class="panel active" role="tabpanel">
+      <div class="kpis" id="simKpis"></div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Parsed Bank Alert Ledger (Sample HDFC + ICICI Inbox)</h2>
+            <p class="card-sub">
+              Click any row to inspect extracted fields, or tick <strong>Mark Failed</strong> on the ₹350 duplicate retry to watch the RBI SLA tracker update live.
+            </p>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-ghost btn-sm" id="exportCsvBtn">Export CSV</button>
+            <button class="btn btn-ghost btn-sm" id="resetSimBtn">Reset Demo</button>
+            <button class="btn btn-sm" id="jumpInstallBtn">Get Gmail Script &rarr;</button>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <div class="filter-pills">
+            <button class="fpill active" data-filter="all">All</button>
+            <button class="fpill" data-filter="sub500">&le; ₹500 Only</button>
+            <button class="fpill" data-filter="claims">RBI Claims</button>
+            <button class="fpill" data-filter="retries">Retry Suspects</button>
+          </div>
+          <div class="filter-inputs">
+            <select id="bankFilterSelect" aria-label="Filter by bank">
+              <option value="ALL">All Banks</option>
+              <option value="HDFC">HDFC</option>
+              <option value="ICICI">ICICI</option>
+              <option value="SBI">SBI</option>
+              <option value="AXIS">Axis</option>
+              <option value="KOTAK">Kotak</option>
+              <option value="IDFC">IDFC FIRST</option>
+              <option value="FEDERAL">Federal</option>
+              <option value="YES">YES Bank</option>
+            </select>
+            <input type="text" id="ledgerSearchInput" placeholder="Search merchant, VPA, UTR..." aria-label="Search ledger" />
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Date (IST)</th>
+                <th>Bank</th>
+                <th>Type</th>
+                <th class="num-col">Amount</th>
+                <th>Counterparty / VPA</th>
+                <th>Class</th>
+                <th>UTR / Ref</th>
+                <th>Signal / RBI Status</th>
+                <th>Mark Failed</th>
+              </tr>
+            </thead>
+            <tbody id="simTxnBody"></tbody>
+          </table>
+        </div>
+
+        <div class="inspector-box hidden" id="txnInspector">
+          <div class="inspector-head">
+            <strong id="inspectorTitle">Transaction Inspector</strong>
+            <button class="btn btn-ghost btn-sm" id="closeInspectorBtn">Close</button>
+          </div>
+          <div class="inspector-grid" id="inspectorGrid"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Detected RBI ₹100/Day Reversal Claims</h2>
+            <p class="card-sub">Matches both explicit reversal emails and UTR-matched bank credits back to original debits using IST calendar-day math.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Txn Date</th>
+                <th>Bank</th>
+                <th class="num-col">Amount</th>
+                <th>UTR</th>
+                <th>TAT Rule</th>
+                <th>Deadline</th>
+                <th>Reversal</th>
+                <th>Delay</th>
+                <th class="num-col">RBI Penalty</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="simClaimsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Test With Your Own Bank Email (100% Offline · CSP <code>connect-src 'none'</code>)</h2>
+            <p class="card-sub">Try a preset bank format or paste any real alert text below. The browser’s Content-Security-Policy physically blocks network requests.</p>
+          </div>
+        </div>
+        <div class="preset-row">
+          <button class="btn btn-ghost btn-sm preset-btn" data-preset="hdfcClassic">HDFC Classic</button>
+          <button class="btn btn-ghost btn-sm preset-btn" data-preset="hdfcBankIn">HDFC .bank.in</button>
+          <button class="btn btn-ghost btn-sm preset-btn" data-preset="icici3Digit">ICICI XX912</button>
+          <button class="btn btn-ghost btn-sm preset-btn" data-preset="sbiTransfer">SBI Transfer</button>
+          <button class="btn btn-ghost btn-sm preset-btn" data-preset="axisInfo">Axis Info</button>
+          <button class="btn btn-ghost btn-sm preset-btn" data-preset="spoofTest">Spoof Phishing Test</button>
+        </div>
+        <div class="grid-2">
+          <div>
+            <div class="field">
+              <label for="pasteFrom">Sender Email (tests official bank domain + display-name spoof guard)</label>
+              <input type="text" id="pasteFrom" value="HDFC Bank InstaAlerts <alerts@hdfcbank.net>" placeholder="alerts@hdfcbank.net or alerts@hdfcbank.bank.in" />
+            </div>
+            <div class="field">
+              <label for="pasteBody">Email Text</label>
+              <textarea id="pasteBody" rows="5">Dear Customer,
+
+Rs.149.00 has been debited from account **4821 to VPA swiggy@axisbank SWIGGY LIMITED on 02-01-27. Your UPI transaction reference number is 700210098765.</textarea>
+            </div>
+            <button class="btn btn-sm" id="testParseBtn">Parse Locally &amp; Add to Ledger</button>
+          </div>
+          <div>
+            <label>Live Parser Output</label>
+            <div class="parsed-preview" id="parsedPreview">Click a bank preset or "Parse Locally &amp; Add to Ledger" to inspect extracted fields.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: RBI ₹100/DAY CALCULATOR & DRAFT LETTER -->
+    <section id="tab-calculator" class="panel" role="tabpanel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">RBI ₹100/Day Penalty Calculator</h2>
+              <p class="card-sub">Per RBI/DPSS/2026-27/484 (Dec 24, 2026) — calendar days include Sundays &amp; holidays.</p>
+            </div>
+          </div>
+
+          <div class="preset-row">
+            <button class="btn btn-ghost btn-sm scenario-btn" data-scenario="p2pLate">P2P 4d Late &rarr; ₹300</button>
+            <button class="btn btn-ghost btn-sm scenario-btn" data-scenario="p2mPending">P2M Pending 8d &rarr; ₹300</button>
+            <button class="btn btn-ghost btn-sm scenario-btn" data-scenario="onTime">Reversed On Time &rarr; ₹0</button>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="calcBank">Bank</label>
+              <select id="calcBank">
+                <option value="HDFC">HDFC Bank</option>
+                <option value="ICICI">ICICI Bank</option>
+                <option value="SBI">State Bank of India</option>
+                <option value="AXIS">Axis Bank</option>
+                <option value="KOTAK">Kotak Mahindra Bank</option>
+                <option value="IDFC">IDFC FIRST Bank</option>
+                <option value="FEDERAL">Federal Bank</option>
+                <option value="YES">YES Bank</option>
+                <option value="OTHER">Other Indian Bank</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="calcCategory">UPI Transaction Type</label>
+              <select id="calcCategory">
+                <option value="P2P">P2P — Person-to-Person (T+1 day)</option>
+                <option value="P2M">P2M — Merchant / QR / PoS (T+5 days)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="calcTxnDate">Failed Transaction Date (T)</label>
+              <input type="date" id="calcTxnDate" />
+            </div>
+            <div class="field">
+              <label for="calcRevDate">Reversal Date (blank = still pending)</label>
+              <input type="date" id="calcRevDate" />
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="calcAmount">Debited Amount (₹)</label>
+              <input type="number" id="calcAmount" value="480" min="1" step="0.01" />
+            </div>
+            <div class="field">
+              <label for="calcUtr">12-Digit UPI Ref / UTR</label>
+              <input type="text" id="calcUtr" value="635710099111" placeholder="12-digit UTR from bank email / UPI app" />
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="calcAcc">Account Last 3–4 Digits</label>
+              <input type="text" id="calcAcc" value="4821" maxlength="4" />
+            </div>
+            <div class="field">
+              <label for="calcVpa">Beneficiary VPA / Name</label>
+              <input type="text" id="calcVpa" value="ananya.m@okaxis" />
+            </div>
+          </div>
+
+          <div class="timeline" id="calcTimeline"></div>
+
+          <div class="ladder">
+            <div class="ladder-step">
+              <strong>Level 1 · UPI App / Bank</strong>
+              Log the dispute with your 12-digit UTR inside your UPI app or bank NetBanking to get an SR / Ticket ID.
+            </div>
+            <div class="ladder-step">
+              <strong>Level 2 · Nodal Officer</strong>
+              If ₹100/day isn’t credited suo motu, send the pre-filled email on the right quoting your SR number.
+            </div>
+            <div class="ladder-step">
+              <strong>Level 3 · RBI Ombudsman</strong>
+              Unresolved after 30 days? Escalate free at <a href="https://cms.rbi.org.in/" target="_blank" rel="noopener noreferrer">cms.rbi.org.in</a>.
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Ready-to-Send RBI Escalation Draft</h2>
+              <p class="card-sub" id="calcRecipientHint">Cites RBI/DPSS/2026-27/484 &amp; RBI CMS Ombudsman escalation.</p>
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-sm" id="copyDraftBtn">Copy Letter</button>
+              <a class="btn btn-crimson btn-sm" id="mailtoDraftBtn" href="#">Open in Email App</a>
+            </div>
+          </div>
+          <div class="field">
+            <label for="draftSubject">Subject</label>
+            <input type="text" id="draftSubject" readonly />
+          </div>
+          <div class="field">
+            <label for="draftBody">Email Body</label>
+            <textarea id="draftBody" rows="17" readonly></textarea>
+          </div>
+          <p class="disclaimer">
+            Informational utility based on RBI/DPSS/2026-27/484 (Dec 24, 2026) and DPSS.CO.PD No.629/02.01.014/2019-20. Verify your UTR and bank portal ticket details before sending.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: 90-SECOND GMAIL INSTALLER -->
+    <section id="tab-install" class="panel" role="tabpanel">
+      <div class="steps-list">
+        <div class="step-card">
+          <div class="step-num">01</div>
+          <h4>Open a Fresh Sheet</h4>
+          <p>Go to <strong>sheets.new</strong> and click <strong>Extensions &rarr; Apps Script</strong>.</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">02</div>
+          <h4>Paste Code.gs</h4>
+          <p>Delete the placeholder function, paste your configured <code>Code.gs</code> below, and press <strong>Ctrl+S</strong>.</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">03</div>
+          <h4>Run <code>setup</code> Once</h4>
+          <p>Select <strong>setup</strong> in the top toolbar &rarr; click <strong>Run</strong> &rarr; approve your own Google account permissions.</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">04</div>
+          <h4>Runs Automatically</h4>
+          <p>Backfills 90 days cleanly, syncs every 5 min (quota-safe), sends a 9 PM IST digest, and saves RBI drafts to Gmail Drafts.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Customize Your <code>Code.gs</code> Before Copying</h2>
+            <p class="card-sub">Changes update the script live right in your browser. Zero data ever leaves this tab.</p>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <div class="field">
+              <label>Banks to Monitor (legacy + official <code>.bank.in</code> domains)</label>
+              <div class="check-grid" id="bankCheckboxes">
+                <label class="check-chip"><input type="checkbox" value="HDFC" checked /> HDFC</label>
+                <label class="check-chip"><input type="checkbox" value="ICICI" checked /> ICICI</label>
+                <label class="check-chip"><input type="checkbox" value="SBI" checked /> SBI</label>
+                <label class="check-chip"><input type="checkbox" value="AXIS" checked /> Axis</label>
+                <label class="check-chip"><input type="checkbox" value="KOTAK" checked /> Kotak</label>
+                <label class="check-chip"><input type="checkbox" value="IDFC" checked /> IDFC FIRST</label>
+                <label class="check-chip"><input type="checkbox" value="FEDERAL" checked /> Federal</label>
+                <label class="check-chip"><input type="checkbox" value="YES" checked /> YES Bank</label>
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="field">
+                <label for="cfgThreshold">SMS Cutoff Threshold (₹)</label>
+                <input type="number" id="cfgThreshold" value="500" min="1" />
+              </div>
+              <div class="field">
+                <label for="cfgLookback">Initial Backfill (Days)</label>
+                <input type="number" id="cfgLookback" value="90" min="1" max="365" />
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="field">
+                <label for="cfgDigestHour">Daily Digest Hour (IST, -1 = off)</label>
+                <input type="number" id="cfgDigestHour" value="21" min="-1" max="23" />
+              </div>
+              <div class="field">
+                <label for="cfgPoll">Sync Interval (Minutes)</label>
+                <select id="cfgPoll">
+                  <option value="5" selected>Every 5 minutes</option>
+                  <option value="10">Every 10 minutes</option>
+                  <option value="15">Every 15 minutes</option>
+                  <option value="30">Every 30 minutes</option>
+                </select>
+              </div>
+            </div>
+            <div class="check-grid">
+              <label class="check-chip"><input type="checkbox" id="cfgPushSubOnly" checked /> Push only &le; ₹500 debits</label>
+              <label class="check-chip"><input type="checkbox" id="cfgAutoDrafts" checked /> Auto-create RBI Gmail Drafts</label>
+            </div>
+          </div>
+
+          <div>
+            <div class="field">
+              <label for="cfgNtfy">Optional: Free Phone Push via ntfy.sh Topic (replaces dead SMS!)</label>
+              <input type="text" id="cfgNtfy" placeholder="e.g. my-secret-upi-84a9f (leave blank to skip)" />
+            </div>
+            <div class="grid-2">
+              <div class="field">
+                <label for="cfgTgToken">Optional: Telegram Bot Token</label>
+                <input type="password" id="cfgTgToken" placeholder="Leave blank if unused" autocomplete="off" />
+              </div>
+              <div class="field">
+                <label for="cfgTgChat">Optional: Telegram Chat ID</label>
+                <input type="text" id="cfgTgChat" placeholder="e.g. 123456789" />
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="field">
+                <label for="cfgName">Optional: Your Name (for RBI Drafts)</label>
+                <input type="text" id="cfgName" placeholder="Pre-fills signature in Gmail Drafts" />
+              </div>
+              <div class="field">
+                <label for="cfgPhone">Optional: Registered Mobile</label>
+                <input type="text" id="cfgPhone" placeholder="+91-XXXXXXXXXX" />
+              </div>
+            </div>
+            <div class="field">
+              <label>Exact Quota-Safe Gmail Query Your Script Will Run</label>
+              <div class="query-box" id="gmailQueryPreview"></div>
+            </div>
+          </div>
+        </div>
+
+        <details class="guide-box">
+          <summary>First time running Google Apps Script? Why you’ll see "Google hasn’t verified this app"</summary>
+          <p>Because this script is <strong>100% self-hosted inside your own Google account</strong> (not a third-party SaaS), Google displays a standard self-authored script warning during Step 3:</p>
+          <ol>
+            <li>Click <strong>Review Permissions</strong> &rarr; choose your Google account.</li>
+            <li>Click <strong>Advanced</strong> (bottom-left) &rarr; click <strong>Go to Untitled project (unsafe)</strong>.</li>
+            <li>Click <strong>Allow</strong>. Outbound HTTP (<code>UrlFetchApp</code>) is never called unless you set an <code>ntfy.sh</code> or Telegram channel, and Gmail escalation emails are saved strictly as <strong>Drafts</strong>.</li>
+          </ol>
+        </details>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Generated <code>Code.gs</code> (Single-File Google Apps Script)</h2>
+            <p class="card-sub" id="codeStats">Ready to paste into script.google.com or Google Sheets &rarr; Extensions &rarr; Apps Script.</p>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="copyCodeBtn">Copy Entire Code.gs</button>
+            <button class="btn btn-ghost" id="downloadCodeBtn">Download Code.gs</button>
+          </div>
+        </div>
+        <pre class="code-box" id="codePreview"></pre>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <div>Built by <strong>@flick__23</strong> · Open-source MIT · Zero tracking, zero cookies, zero servers.</div>
+      <div>References: RBI/DPSS/2026-27/484 (Dec 24, 2026) · DPSS.CO.PD No.629/2019-20 · <a href="https://cms.rbi.org.in/" target="_blank" rel="noopener noreferrer">RBI CMS Ombudsman</a></div>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./upi-watch-bundle.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

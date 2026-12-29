@@ -1,0 +1,11 @@
+{
+  "name": "upi-watch",
+  "version": "1.0.0",
+  "description": "Tiny self-hosted Gmail Apps Script replacing sub-₹500 UPI SMS alerts (HDFC/ICICI) and tracking RBI ₹100/day delayed failed-UPI reversal claims.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/build.mjs && node --test tests/*.test.mjs",
+    "preview": "node scripts/serve.mjs"
+  },
+  "license": "MIT"
+}
