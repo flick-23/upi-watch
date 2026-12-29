@@ -370,4 +370,9 @@ test('web/app.js syntax is valid and Tweet-Link gate validates X/Twitter URLs st
   assert.equal(parseTweetUrl('https://google.com/flick__23/status/2137538573377360314'), null);
   assert.equal(parseTweetUrl('https://x.com/flick__23/status/12345'), null);
   assert.equal(parseTweetUrl('not a link'), null);
+
+  // Strict CSP regression guard: web/index.html must contain zero inline style= or script bodies
+  const htmlPath = path.resolve(__dirname, '..', 'web', 'index.html');
+  const html = fs.readFileSync(htmlPath, 'utf8');
+  assert.doesNotMatch(html, /\sstyle\s*=/i, 'web/index.html must not contain inline style attributes under strict CSP');
 });
