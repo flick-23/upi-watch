@@ -4,16 +4,20 @@
   const Core = window.UpiWatchCore;
   const TODAY_IST = Core.toISTDateString(new Date());
 
-  /* ------------------------------------------------------------------
-   * TWEET-LINK ATTRIBUTION GATE
-   * Set `enabled: false` to disable, or `allowedAuthors: ['flick__23']`
-   * to restrict strictly to your own handle's tweets.
-   * ----------------------------------------------------------------*/
   const GATE_CONFIG = {
     enabled: true,
     storageKey: 'upi_watch_unlocked_tweet_v1',
     allowedAuthors: [],
     originalPostUrl: 'https://x.com/flick__23/status/2137538573377360314'
+  };
+
+  const STEP_LABELS = {
+    1: 'Step 01 of 05 · Banks',
+    2: 'Step 02 of 05 · Copy script',
+    3: 'Step 03 of 05 · Open Apps Script',
+    4: 'Step 04 of 05 · Paste & save',
+    5: 'Step 05 of 05 · Run setup',
+    done: 'Setup complete'
   };
 
   const EMAIL_PRESETS = {
@@ -60,7 +64,7 @@
     clearTimeout(window.__toastTimer);
     window.__toastTimer = setTimeout(function () {
       el.classList.remove('show');
-    }, 2600);
+    }, 2400);
   }
 
   function parseTweetUrl(raw) {
@@ -84,7 +88,7 @@
   }
 
   /* ------------------------------------------------------------------
-   * GATE INIT
+   * TWEET-LINK GATE
    * ----------------------------------------------------------------*/
   function initTweetGate() {
     const overlay = document.getElementById('tweetGate');
@@ -106,11 +110,11 @@
         localStorage.setItem(GATE_CONFIG.storageKey, JSON.stringify(meta));
       } catch (e) {}
       if (sourceBadge && meta && meta.author) {
-        sourceBadge.textContent = 'via @' + meta.author;
+        sourceBadge.textContent = '@' + meta.author;
         sourceBadge.classList.remove('hidden');
       }
       if (!silent) {
-        showToast('Unlocked! Follow the 5 steps below');
+        showToast('Unlocked');
       }
     }
 
@@ -126,9 +130,44 @@
       input.focus();
     }
 
+    function attemptUnlock() {
+      const parsed = parseTweetUrl(input.value);
+      if (!parsed) {
+        errorEl.textContent =
+          'Paste a full x.com or twitter.com post URL (for example: https://x.com/flick__23/status/2137538573377360314).';
+        errorEl.classList.remove('hidden');
+        input.focus();
+        return;
+      }
+      if (
+        GATE_CONFIG.allowedAuthors.length &&
+        !GATE_CONFIG.allowedAuthors.some(function (a) {
+          return a.toLowerCase() === parsed.author.toLowerCase();
+        })
+      ) {
+        errorEl.textContent = 'Please paste a post link from @' + GATE_CONFIG.allowedAuthors[0] + '.';
+        errorEl.classList.remove('hidden');
+        return;
+      }
+      errorEl.classList.add('hidden');
+      unlock(parsed, false);
+    }
+
     if (sourceBadge) {
       sourceBadge.addEventListener('click', lock);
     }
+    unlockBtn.addEventListener('click', attemptUnlock);
+    input.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        attemptUnlock();
+      }
+    });
+    input.addEventListener('input', function () {
+      if (!errorEl.classList.contains('hidden')) {
+        errorEl.classList.add('hidden');
+      }
+    });
 
     const params = new URLSearchParams(window.location.search);
     const paramTweet = params.get('tweet');
@@ -154,42 +193,87 @@
         }
       }
     } catch (e) {}
+  }
 
-    function attemptUnlock() {
-      const parsed = parseTweetUrl(input.value);
-      if (!parsed) {
-        errorEl.textContent =
-          'Please paste a valid X / Twitter post link (e.g. https://x.com/flick__23/status/2137538573377360314).';
-        errorEl.classList.remove('hidden');
-        input.focus();
-        return;
-      }
-      if (
-        GATE_CONFIG.allowedAuthors.length &&
-        !GATE_CONFIG.allowedAuthors.some(function (a) {
-          return a.toLowerCase() === parsed.author.toLowerCase();
-        })
-      ) {
-        errorEl.textContent = 'Please paste a post link from @' + GATE_CONFIG.allowedAuthors[0] + '.';
-        errorEl.classList.remove('hidden');
-        return;
-      }
-      errorEl.classList.add('hidden');
-      unlock(parsed, false);
+  /* ------------------------------------------------------------------
+   * MODE SWITCH (SETUP VS CALCULATOR)
+   * ----------------------------------------------------------------*/
+  function switchMode(mode) {
+    const isSetup = mode === 'setup';
+    document.getElementById('modeSetup').classList.toggle('hidden', !isSetup);
+    document.getElementById('modeCalculator').classList.toggle('hidden', isSetup);
+    document.querySelectorAll('.nav-tab').forEach(function (t) {
+      const active = t.dataset.mode === mode;
+      t.classList.toggle('is-active', active);
+      t.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+  }
+
+  function initModeSwitch() {
+    document.querySelectorAll('.nav-tab').forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        switchMode(tab.dataset.mode);
+      });
+    });
+    const doneBtn = document.getElementById('doneOpenCalcBtn');
+    if (doneBtn) {
+      doneBtn.addEventListener('click', function () {
+        switchMode('calculator');
+      });
+    }
+  }
+
+  /* ------------------------------------------------------------------
+   * ONE-STEP-AT-A-TIME FOCUS CARD WIZARD (ZEN.COM STYLE)
+   * ----------------------------------------------------------------*/
+  let currentStep = 1;
+  const visitedSteps = new Set([1]);
+
+  function goToStep(step) {
+    currentStep = step;
+    if (typeof step === 'number') {
+      visitedSteps.add(step);
     }
 
-    unlockBtn.addEventListener('click', attemptUnlock);
-    input.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Enter') {
-        ev.preventDefault();
-        attemptUnlock();
-      }
+    document.querySelectorAll('.step-panel').forEach(function (p) {
+      p.classList.remove('is-active');
     });
-    input.addEventListener('input', function () {
-      if (!errorEl.classList.contains('hidden')) {
-        errorEl.classList.add('hidden');
-      }
+
+    const targetId = step === 'done' ? 'stepPanelDone' : 'stepPanel' + step;
+    const panel = document.getElementById(targetId);
+    if (panel) panel.classList.add('is-active');
+
+    const eyebrow = document.getElementById('stepEyebrow');
+    if (eyebrow) eyebrow.textContent = STEP_LABELS[step] || '';
+
+    const fill = document.getElementById('progressBarFill');
+    if (fill) {
+      const pct = step === 'done' ? 100 : Math.round((Number(step) / 5) * 100);
+      fill.style.width = pct + '%';
+    }
+
+    document.querySelectorAll('.step-dot').forEach(function (dot) {
+      const n = Number(dot.dataset.goto);
+      dot.classList.toggle('is-current', step === n);
+      dot.classList.toggle('is-visited', step === 'done' || (visitedSteps.has(n) && step !== n));
     });
+  }
+
+  function initWizard() {
+    document.querySelectorAll('[data-goto]').forEach(function (el) {
+      el.addEventListener('click', function () {
+        const raw = el.dataset.goto;
+        goToStep(raw === 'done' ? 'done' : Number(raw));
+      });
+    });
+
+    const finishBtn = document.getElementById('finishSetupBtn');
+    if (finishBtn) {
+      finishBtn.addEventListener('click', function () {
+        goToStep('done');
+        showToast('Setup complete');
+      });
+    }
   }
 
   /* ------------------------------------------------------------------
@@ -199,18 +283,16 @@
     const daysLeft = Core.calendarDaysBetweenIST(TODAY_IST, '2027-01-01');
     const el = document.getElementById('hdfcCountdown');
     if (el) {
-      let text;
       if (daysLeft > 0) {
-        text = 'HDFC ≤₹500 UPI SMS stops in ' + daysLeft + (daysLeft === 1 ? ' day' : ' days') + ' (Jan 1) · Bank emails stay mandatory';
+        el.textContent =
+          'HDFC ≤₹500 UPI SMS stops in ' + daysLeft + (daysLeft === 1 ? ' day' : ' days') + ' (Jan 1) · Bank emails stay mandatory';
       } else if (daysLeft === 0) {
-        text = 'HDFC ≤₹500 UPI SMS stops TODAY (Jan 1) · Bank emails stay mandatory';
+        el.textContent = 'HDFC ≤₹500 UPI SMS stops today (Jan 1) · Bank emails stay mandatory';
       } else {
-        text = 'HDFC & ICICI ≤₹500 UPI SMS stopped · Bank emails stay mandatory';
+        el.textContent = 'HDFC & ICICI ≤₹500 UPI SMS stopped · Bank emails stay mandatory';
       }
-      el.innerHTML = '<span class="countdown-dot" aria-hidden="true"></span><span>' + esc(text) + '</span>';
     }
 
-    // Show ⌘ on macOS instead of Ctrl
     const isMac = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
     if (isMac) {
       document.querySelectorAll('.mod-key').forEach(function (k) {
@@ -220,53 +302,7 @@
   }
 
   /* ------------------------------------------------------------------
-   * 5-STEP INTERACTIVE PROGRESS TRACKER
-   * ----------------------------------------------------------------*/
-  const completedSteps = new Set();
-
-  function setStepDone(stepNum, isDone) {
-    const n = String(stepNum);
-    if (isDone) {
-      completedSteps.add(n);
-    } else {
-      completedSteps.delete(n);
-    }
-    const card = document.getElementById('stepCard' + n);
-    const badge = document.getElementById('badge' + n);
-    const btn = card ? card.querySelector('[data-toggle-step]') : null;
-
-    if (card) card.classList.toggle('is-done', isDone);
-    if (badge) badge.textContent = isDone ? '✓' : n;
-    if (btn) btn.textContent = isDone ? 'Done ✓' : 'Mark done';
-
-    const count = completedSteps.size;
-    const fill = document.getElementById('progressFill');
-    const label = document.getElementById('progressLabel');
-    const doneBanner = document.getElementById('allDoneBanner');
-
-    if (fill) fill.style.width = Math.round((count / 5) * 100) + '%';
-    if (label) label.textContent = count + ' of 5 steps done';
-    if (doneBanner) doneBanner.classList.toggle('hidden', count < 5);
-  }
-
-  function initStepTracker() {
-    document.querySelectorAll('[data-toggle-step]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        const n = btn.dataset.toggleStep;
-        setStepDone(n, !completedSteps.has(n));
-      });
-    });
-
-    const openSheetsBtn = document.getElementById('openSheetsBtn');
-    if (openSheetsBtn) {
-      openSheetsBtn.addEventListener('click', function () {
-        setStepDone(3, true);
-      });
-    }
-  }
-
-  /* ------------------------------------------------------------------
-   * LIVE CODE.GS GENERATOR & COPY/DOWNLOAD
+   * CODE.GS GENERATOR & COPY
    * ----------------------------------------------------------------*/
   function buildConfiguredCodeGs() {
     const selectedBanks = Array.from(document.querySelectorAll('#bankCheckboxes input:checked')).map(function (el) {
@@ -305,7 +341,32 @@
     const res = buildConfiguredCodeGs();
     document.getElementById('codePreview').textContent = res.code;
     document.getElementById('codeStats').textContent =
-      'Configured for ' + res.banks.join(', ') + ' · Runs 100% inside your own Google account · Zero external servers.';
+      'Prepared for ' + res.banks.join(', ') + ' · zero external servers · RBI complaints are saved as Drafts and never sent automatically.';
+    const bankCountEl = document.getElementById('selectedBanksSummary');
+    if (bankCountEl) {
+      bankCountEl.textContent = res.banks.length + (res.banks.length === 1 ? ' bank' : ' banks') + ' selected';
+    }
+  }
+
+  async function copyCodeToClipboard(btnEl) {
+    const code = buildConfiguredCodeGs().code;
+    try {
+      await navigator.clipboard.writeText(code);
+      showToast('Copied Code.gs');
+      if (btnEl) {
+        const orig = btnEl.textContent;
+        btnEl.textContent = 'Copied ✓';
+        btnEl.classList.remove('pill-primary');
+        btnEl.classList.add('pill-sage');
+        setTimeout(function () {
+          btnEl.textContent = orig;
+          btnEl.classList.remove('pill-sage');
+          btnEl.classList.add('pill-primary');
+        }, 2800);
+      }
+    } catch (e) {
+      showToast('Use Download .gs if clipboard is blocked');
+    }
   }
 
   function initConfigAndCopy() {
@@ -317,33 +378,24 @@
         el.addEventListener('input', function () {
           renderCodeGenerator();
           renderCalculator();
-          setStepDone(1, true);
         });
         el.addEventListener('change', function () {
           renderCodeGenerator();
           renderCalculator();
-          setStepDone(1, true);
         });
       });
 
     const copyBtn = document.getElementById('copyCodeBtn');
-    copyBtn.addEventListener('click', async function () {
-      const code = buildConfiguredCodeGs().code;
-      try {
-        await navigator.clipboard.writeText(code);
-        copyBtn.textContent = '✓ Copied! Go to Step 3';
-        copyBtn.classList.add('btn-success');
-        setStepDone(1, true);
-        setStepDone(2, true);
-        showToast('Copied Code.gs — now click Open Google Sheet in Step 3');
-        setTimeout(function () {
-          copyBtn.textContent = 'Copy Script (Code.gs)';
-          copyBtn.classList.remove('btn-success');
-        }, 3200);
-      } catch (e) {
-        showToast('Clipboard blocked — click "Download .gs file" instead');
-      }
+    copyBtn.addEventListener('click', function () {
+      copyCodeToClipboard(copyBtn);
     });
+
+    const copyAgain = document.getElementById('copyAgainBtn');
+    if (copyAgain) {
+      copyAgain.addEventListener('click', function () {
+        copyCodeToClipboard(null);
+      });
+    }
 
     document.getElementById('downloadCodeBtn').addEventListener('click', function () {
       const code = buildConfiguredCodeGs().code;
@@ -354,14 +406,12 @@
       a.download = 'Code.gs';
       a.click();
       URL.revokeObjectURL(url);
-      setStepDone(1, true);
-      setStepDone(2, true);
       showToast('Downloaded Code.gs');
     });
   }
 
   /* ------------------------------------------------------------------
-   * SAMPLE SHEET PREVIEW (COMPACT, INSIDE OPTIONAL DISCLOSURE)
+   * SAMPLE SHEET PREVIEW
    * ----------------------------------------------------------------*/
   function renderSampleSheetPreview() {
     const tbody = document.getElementById('sampleSheetBody');
@@ -382,24 +432,24 @@
 
     tbody.innerHTML = rows
       .map(function (t) {
-        let signal = '<span class="pill-tag pill-blue">Sub-₹500 logged</span>';
+        let signal = 'Sub-₹500 logged';
         if (t.rbiStatus === 'CLAIM_DUE_LATE_REVERSAL') {
-          signal = '<span class="pill-tag pill-red">₹300 RBI draft ready</span>';
+          signal = '₹300 RBI draft ready';
         } else if (t.rbiStatus === 'OVERDUE_UNREVERSED') {
-          signal = '<span class="pill-tag pill-red">₹200 overdue draft</span>';
+          signal = '₹200 overdue draft';
         } else if (t.rbiStatus === 'REVERSED_ON_TIME') {
-          signal = '<span class="pill-tag pill-green">Reversed on time</span>';
+          signal = 'Reversed on time';
         } else if (t.possibleRetry) {
-          signal = '<span class="pill-tag pill-amber">Possible failed retry</span>';
+          signal = 'Possible failed retry';
         }
         return (
           '<tr>' +
           '<td class="mono">' + esc(t.txnDateIST) + '</td>' +
           '<td><strong>' + esc(t.bankId) + '</strong></td>' +
-          '<td class="mono">' + esc(Core.formatINR(t.amount)) + '</td>' +
+          '<td class="mono"><strong>' + esc(Core.formatINR(t.amount)) + '</strong></td>' +
           '<td>' + esc(t.counterparty) + '</td>' +
           '<td class="mono">' + esc(t.utr) + '</td>' +
-          '<td>' + signal + '</td>' +
+          '<td>' + esc(signal) + '</td>' +
           '</tr>'
         );
       })
@@ -407,7 +457,7 @@
   }
 
   /* ------------------------------------------------------------------
-   * STANDALONE RBI ₹100/DAY CALCULATOR
+   * CONVERSATIONAL RBI ₹100/DAY CALCULATOR
    * ----------------------------------------------------------------*/
   function renderCalculator() {
     const bankId = document.getElementById('calcBank').value;
@@ -427,23 +477,17 @@
     if (!calc) return;
 
     const bank = Core.BANKS[bankId] || Core.BANKS.OTHER;
-    const box = document.getElementById('calcResultBox');
-    const ruleLine = document.getElementById('calcRuleLine');
     const amountOut = document.getElementById('calcAmountOut');
+    const ruleLine = document.getElementById('calcRuleLine');
 
-    box.classList.toggle('is-owed', calc.compensationDue > 0);
-    box.classList.toggle('is-clear', calc.compensationDue === 0);
+    amountOut.textContent = Core.formatINR(calc.compensationDue);
+    amountOut.classList.toggle('is-due', calc.compensationDue > 0);
+    amountOut.classList.toggle('is-clear', calc.compensationDue === 0);
 
     ruleLine.textContent =
-      'RBI deadline: ' + calc.deadlineIST + ' (' + calc.tatLabel + ') · ' +
-      (calc.delayDays > 0
-        ? calc.delayDays + (calc.delayDays === 1 ? ' day' : ' days') + ' late'
-        : 'Within statutory limit');
-
-    amountOut.textContent =
-      calc.compensationDue > 0
-        ? Core.formatINR(calc.compensationDue) + ' owed'
-        : '₹0 owed';
+      calc.delayDays > 0
+        ? calc.delayDays + (calc.delayDays === 1 ? ' day' : ' days') + ' past ' + calc.deadlineIST + ' (' + calc.tatLabel + ') · owed suo motu'
+        : 'Within statutory ' + calc.tatLabel + ' deadline (' + calc.deadlineIST + ')';
 
     const draft = Core.buildRbiClaimDraft(
       Object.assign(
@@ -519,15 +563,15 @@
         '\n\n' + document.getElementById('draftBody').value;
       try {
         await navigator.clipboard.writeText(text);
-        showToast('RBI complaint email copied');
+        showToast('Complaint email copied');
       } catch (e) {
-        showToast('Open the email preview below to copy manually');
+        showToast('Expand the preview below to copy manually');
       }
     });
   }
 
   /* ------------------------------------------------------------------
-   * COMPACT OFFLINE EMAIL FORMAT TESTER
+   * OFFLINE PARSER CHECK
    * ----------------------------------------------------------------*/
   function runOfflineParse() {
     const from = document.getElementById('pasteFrom').value.trim();
@@ -548,22 +592,19 @@
 
     if (!parsed) {
       box.classList.add('is-err');
-      box.innerHTML =
-        '<strong>Blocked / Not recognized.</strong> ' +
-        (from
-          ? 'Sender domain does not match an official bank alert domain (spoof protection active).'
-          : 'Make sure the text has an amount (Rs./INR/₹), UPI/VPA/Ref, and debit/credit wording.');
+      box.textContent = from
+        ? 'Blocked — sender domain does not match an official bank alert domain.'
+        : 'Not recognized — check that the text includes Rs./INR/₹, UPI/VPA, and debit/credit wording.';
       return;
     }
 
     box.classList.add('is-ok');
     box.innerHTML =
-      '<strong>✓ Recognized (' + esc(parsed.bankName) + ')</strong> — ' +
-      esc(parsed.type) + ' <strong>' + esc(Core.formatINR(parsed.amount)) + '</strong>' +
-      (parsed.isSub500 ? ' (≤ ₹500 SMS blind spot)' : '') +
+      'Recognized (' + esc(parsed.bankName) + ') · ' +
+      esc(parsed.type) + ' ' + esc(Core.formatINR(parsed.amount)) +
+      (parsed.isSub500 ? ' (≤ ₹500)' : '') +
       ' · ' + esc(parsed.counterparty) +
-      (parsed.utr ? ' · UTR <code>' + esc(parsed.utr) + '</code>' : '') +
-      ' · ' + esc(parsed.category);
+      (parsed.utr ? ' · UTR <code>' + esc(parsed.utr) + '</code>' : '');
   }
 
   function initOfflineTester() {
@@ -581,8 +622,9 @@
 
   // Boot
   initTweetGate();
+  initModeSwitch();
+  initWizard();
   initHeroAndPlatform();
-  initStepTracker();
   initConfigAndCopy();
   renderCodeGenerator();
   renderSampleSheetPreview();
